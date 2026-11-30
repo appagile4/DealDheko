@@ -10,7 +10,7 @@ import {
   Dimensions,
   ScrollView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -36,23 +36,34 @@ const RECENT_SEARCHES = [
 export default function SearchScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
 
   const [query, setQuery] = useState(params.q || "");
   const [activeCategory, setActiveCategory] = useState(
     params.category || "all",
   );
+  const [hasSearched, setHasSearched] = useState(
+    Boolean(params.q || (params.category && params.category !== "all")),
+  );
+  const [lastSearchedKeyword, setLastSearchedKeyword] = useState(params.q || "");
+
   const selectedCity = useAppSelector((state) => state.location.selectedCity);
   const { searchResults, isSearching } = useAppSelector(
     (state) => state.listings,
   );
 
   useEffect(() => {
-    if (params.q || params.category) {
+    if (params.q || (params.category && params.category !== "all")) {
+      setHasSearched(true);
+      setLastSearchedKeyword(params.q || "");
       dispatch(
         searchListingsThunk({
           q: params.q,
-          category: params.category,
+          category:
+            params.category && params.category !== "all"
+              ? params.category
+              : undefined,
           city: selectedCity,
         }),
       );
@@ -62,15 +73,49 @@ export default function SearchScreen() {
     };
   }, [dispatch, params.q, params.category, selectedCity]);
 
-  const handleSearch = (searchQuery: string = query) => {
-    if (!searchQuery.trim() && activeCategory === "all") return;
+  const handleSearch = (searchQuery: string = query, cat: string = activeCategory) => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed && cat === "all") {
+      setHasSearched(false);
+      setLastSearchedKeyword("");
+      dispatch(clearSearchResults());
+      return;
+    }
+
+    setHasSearched(true);
+    setLastSearchedKeyword(trimmed);
     dispatch(
       searchListingsThunk({
-        q: searchQuery.trim(),
-        category: activeCategory !== "all" ? activeCategory : undefined,
+        q: trimmed.length > 0 ? trimmed : undefined,
+        category: cat !== "all" ? cat : undefined,
         city: selectedCity,
       }),
     );
+  };
+
+  const handleClear = () => {
+    setQuery("");
+    if (activeCategory === "all") {
+      setHasSearched(false);
+      setLastSearchedKeyword("");
+      dispatch(clearSearchResults());
+    } else {
+      setLastSearchedKeyword("");
+      dispatch(
+        searchListingsThunk({
+          category: activeCategory,
+          city: selectedCity,
+        }),
+      );
+    }
+  };
+
+  const handleReset = () => {
+    setQuery("");
+    setActiveCategory("all");
+    setHasSearched(false);
+    setLastSearchedKeyword("");
+    dispatch(clearSearchResults());
   };
 
   return (
@@ -98,7 +143,7 @@ export default function SearchScreen() {
             autoFocus={!params.q}
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery("")}>
+            <TouchableOpacity onPress={handleClear}>
               <Ionicons
                 name="close-circle"
                 size={18}
@@ -127,7 +172,13 @@ export default function SearchScreen() {
             style={[styles.chip, activeCategory === "all" && styles.activeChip]}
             onPress={() => {
               setActiveCategory("all");
-              handleSearch();
+              if (query.trim()) {
+                handleSearch(query, "all");
+              } else {
+                setHasSearched(false);
+                setLastSearchedKeyword("");
+                dispatch(clearSearchResults());
+              }
             }}
           >
             <Text
@@ -150,7 +201,13 @@ export default function SearchScreen() {
               onPress={() => {
                 const next = activeCategory === cat.slug ? "all" : cat.slug;
                 setActiveCategory(next);
-                handleSearch();
+                if (next === "all" && !query.trim()) {
+                  setHasSearched(false);
+                  setLastSearchedKeyword("");
+                  dispatch(clearSearchResults());
+                } else {
+                  handleSearch(query, next);
+                }
               }}
             >
               <Text
@@ -166,9 +223,21 @@ export default function SearchScreen() {
         </ScrollView>
       </View>
 
-      {/* Results or Recent Searches */}
-      {searchResults.length === 0 && !isSearching ? (
-        <View style={styles.recentSearchesContainer}>
+      {/* Results, Empty State, or Recent Searches */}
+      {isSearching ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={THEME.colors.primary} />
+          <Text style={styles.loadingText}>Searching listings...</Text>
+        </View>
+      ) : !hasSearched ? (
+        /* State 1: Initial screen before search */
+        <ScrollView
+          contentContainerStyle={[
+            styles.recentSearchesContainer,
+            { paddingBottom: Math.max(insets.bottom + 20, 36) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.recentTitle}>Popular Searches</Text>
           <View style={styles.tagsContainer}>
             {RECENT_SEARCHES.map((tag) => (
@@ -177,7 +246,7 @@ export default function SearchScreen() {
                 style={styles.tagPill}
                 onPress={() => {
                   setQuery(tag);
-                  handleSearch(tag);
+                  handleSearch(tag, activeCategory);
                 }}
               >
                 <Ionicons
@@ -189,14 +258,80 @@ export default function SearchScreen() {
               </TouchableOpacity>
             ))}
           </View>
-        </View>
+        </ScrollView>
+      ) : searchResults.length === 0 ? (
+        /* State 2: No search results found (DDA-SEARCH-07) */
+        <ScrollView
+          contentContainerStyle={[
+            styles.emptyScrollContent,
+            { paddingBottom: Math.max(insets.bottom + 24, 40) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconCircle}>
+              <Ionicons
+                name="search-outline"
+                size={36}
+                color={THEME.colors.primary}
+              />
+            </View>
+            <Text style={styles.emptyTitle}>No matching listings found</Text>
+            <Text style={styles.emptySubtitle}>
+              {lastSearchedKeyword
+                ? `We couldn't find any results for "${lastSearchedKeyword}". Check for typos or try searching with different keywords.`
+                : `We couldn't find any listings matching your selected category in ${selectedCity}.`}
+            </Text>
+
+            <TouchableOpacity
+              style={styles.clearSearchBtn}
+              onPress={handleReset}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="close-circle-outline"
+                size={16}
+                color={THEME.colors.primary}
+              />
+              <Text style={styles.clearSearchBtnText}>Clear Search & Filters</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Popular searches suggestions */}
+          <View style={styles.suggestionsContainer}>
+            <Text style={styles.suggestionsTitle}>Popular Searches</Text>
+            <View style={styles.tagsContainer}>
+              {RECENT_SEARCHES.map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  style={styles.tagPill}
+                  onPress={() => {
+                    setQuery(tag);
+                    handleSearch(tag, activeCategory);
+                  }}
+                >
+                  <Ionicons
+                    name="trending-up"
+                    size={14}
+                    color={THEME.colors.primary}
+                  />
+                  <Text style={styles.tagText}>{tag}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
       ) : (
+        /* State 3: Search results list */
         <FlatList
           data={searchResults}
           keyExtractor={(item) => item._id}
           numColumns={2}
           columnWrapperStyle={styles.columnWrapper}
-          contentContainerStyle={styles.resultsContent}
+          contentContainerStyle={[
+            styles.resultsContent,
+            { paddingBottom: Math.max(insets.bottom + 24, 40) },
+          ]}
           renderItem={({ item }) => (
             <ProductCard item={item} width={CARD_WIDTH} />
           )}
@@ -206,28 +341,6 @@ export default function SearchScreen() {
               {searchResults.length === 1 ? "result" : "results"} in{" "}
               {selectedCity}
             </Text>
-          }
-          ListEmptyComponent={
-            isSearching ? (
-              <ActivityIndicator
-                style={{ marginTop: 40 }}
-                size="large"
-                color={THEME.colors.primary}
-              />
-            ) : (
-              <View style={styles.emptyContainer}>
-                <Ionicons
-                  name="search-outline"
-                  size={48}
-                  color={THEME.colors.textMuted}
-                />
-                <Text style={styles.emptyTitle}>No matching items found</Text>
-                <Text style={styles.emptySubtitle}>
-                  Try searching with different keywords or browse other
-                  categories.
-                </Text>
-              </View>
-            )
           }
         />
       )}
@@ -313,6 +426,18 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "700",
   },
+  centerContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 60,
+  },
+  loadingText: {
+    fontSize: THEME.typography.sizes.sm,
+    color: THEME.colors.textMuted,
+    marginTop: 12,
+    fontWeight: "500",
+  },
   recentSearchesContainer: {
     padding: 20,
   },
@@ -344,6 +469,68 @@ const styles = StyleSheet.create({
     color: THEME.colors.text,
     fontWeight: "500",
   },
+  emptyScrollContent: {
+    padding: 20,
+  },
+  emptyCard: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.xl,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    marginBottom: 24,
+    ...THEME.shadows.sm,
+  },
+  emptyIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: `${THEME.colors.primary}12`,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: THEME.typography.sizes.base,
+    fontWeight: "700",
+    color: THEME.colors.navy,
+    textAlign: "center",
+  },
+  emptySubtitle: {
+    fontSize: THEME.typography.sizes.xs,
+    color: THEME.colors.textSecondary,
+    textAlign: "center",
+    marginTop: 8,
+    lineHeight: 18,
+    paddingHorizontal: 10,
+  },
+  clearSearchBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: `${THEME.colors.primary}12`,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: THEME.radii.full,
+    marginTop: 20,
+  },
+  clearSearchBtnText: {
+    fontSize: THEME.typography.sizes.xs,
+    fontWeight: "700",
+    color: THEME.colors.primary,
+  },
+  suggestionsContainer: {
+    marginTop: 4,
+  },
+  suggestionsTitle: {
+    fontSize: THEME.typography.sizes.sm,
+    fontWeight: "700",
+    color: THEME.colors.navy,
+    marginBottom: 12,
+  },
   resultsContent: {
     padding: 16,
     paddingBottom: 36,
@@ -356,23 +543,5 @@ const styles = StyleSheet.create({
     color: THEME.colors.textMuted,
     marginBottom: 12,
     fontWeight: "600",
-  },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 60,
-  },
-  emptyTitle: {
-    fontSize: THEME.typography.sizes.base,
-    fontWeight: "700",
-    color: THEME.colors.text,
-    marginTop: 12,
-  },
-  emptySubtitle: {
-    fontSize: THEME.typography.sizes.xs,
-    color: THEME.colors.textSecondary,
-    textAlign: "center",
-    marginTop: 6,
-    paddingHorizontal: 24,
   },
 });
