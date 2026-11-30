@@ -32,8 +32,10 @@ const sendTokenResponse = (user, statusCode, res, message = "Success") => {
     sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
   };
 
-  const userObj = user.toObject ? user.toObject() : user;
+  const userObj = user.toObject ? user.toObject() : { ...user };
+  const hasPassword = Boolean(userObj.password || user.password);
   delete userObj.password;
+  userObj.hasPassword = hasPassword;
 
   res.status(statusCode).cookie("token", token, cookieOptions).json({
     success: true,
@@ -1007,15 +1009,89 @@ export const logout = async (req, res) => {
  */
 export const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select("-password");
+    const user = await User.findById(req.user.id).select("+password");
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+    const hasPassword = Boolean(user.password);
+    const userObj = user.toObject();
+    delete userObj.password;
+    userObj.hasPassword = hasPassword;
+
     res.status(200).json({
       success: true,
-      user,
+      user: userObj,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
       message: "Failed to fetch user profile.",
+    });
+  }
+};
+
+/**
+ * @desc    Set or Change user password (new users without password do not require currentPassword)
+ * @route   PUT /api/auth/password
+ * @access  Private (protect middleware)
+ */
+export const updatePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 6 characters long.",
+      });
+    }
+
+    const user = await User.findById(req.user.id).select("+password");
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    const hasExistingPassword = Boolean(user.password);
+
+    // If user already has a password set, require and verify currentPassword
+    if (hasExistingPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({
+          success: false,
+          message: "Current password is required to change your password.",
+        });
+      }
+      const isMatch = await user.matchPassword(currentPassword);
+      if (!isMatch) {
+        return res.status(401).json({
+          success: false,
+          message: "Current password is incorrect.",
+        });
+      }
+    }
+
+    // Set new password (pre-save hook will hash it with bcrypt)
+    user.password = newPassword;
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: hasExistingPassword
+        ? "Password updated successfully!"
+        : "Password created and set successfully!",
+      hasPassword: true,
+    });
+  } catch (error) {
+    console.error("Update Password Error:", error);
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update password.",
     });
   }
 };
@@ -1199,7 +1275,19 @@ export const requestDeleteAccountOtp = async (req, res) => {
         emailSent = true;
       }
     } catch (mailErr) {
-      console.error("Account Deletion Send Email Error:", mailErr);
+      console.warn("sendAccountDeletionEmail failed, attempting sendOtpEmail fallback:", mailErr?.message);
+    }
+
+    // High-reliability fallback: if specialized deletion template failed, dispatch using sendOtpEmail
+    if (!emailSent) {
+      try {
+        const fallbackResult = await sendOtpEmail(cleanEmail, otp, user.name || "DealDoko Member");
+        if (fallbackResult && (fallbackResult.success || fallbackResult.messageId || fallbackResult.response)) {
+          emailSent = true;
+        }
+      } catch (fallbackErr) {
+        console.error("Account Deletion Fallback Send Email Error:", fallbackErr);
+      }
     }
 
     if (!emailSent) {
@@ -1210,7 +1298,7 @@ export const requestDeleteAccountOtp = async (req, res) => {
       } else {
         return res.status(500).json({
           success: false,
-          message: "Failed to send deletion verification code email. Please try again.",
+          message: "Failed to send deletion verification code email. Please check your email or try again.",
         });
       }
     }
@@ -1270,8 +1358,7 @@ export const confirmDeleteAccount = async (req, res) => {
       otp: cleanOtp,
       type: "account_deletion",
       expiresAt: { $gt: new Date() },
-      isVerified: false,
-    });
+    }).sort({ createdAt: -1 });
 
     if (!otpDoc) {
       return res.status(400).json({

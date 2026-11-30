@@ -16,7 +16,7 @@ const transporter = nodemailer.createTransport({
  */
 export const sendOtpEmail = async (email, otp, name = "User") => {
   const mailOptions = {
-    from: `"DealDoko Nepal" <${process.env.EMAIL_USER}>`,
+    from: `"DealDoko Nepal" <${process.env.EMAIL_USER || "appagile4@gmail.com"}>`,
     to: email,
     subject: `Your DealDoko Verification Code: ${otp}`,
     html: `
@@ -81,15 +81,15 @@ export const sendOtpEmail = async (email, otp, name = "User") => {
  */
 export const sendAccountDeletionEmail = async (email, otp, name = "User") => {
   const mailOptions = {
-    from: `"DealDoko Security" <${process.env.EMAIL_USER}>`,
+    from: `"DealDoko Security" <${process.env.EMAIL_USER || "appagile4@gmail.com"}>`,
     to: email,
-    subject: `[CRITICAL] DealDoko Account Deletion Code: ${otp}`,
+    subject: `DealDoko Account Deletion Verification Code: ${otp}`,
     html: `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; border: 1px solid #fee2e2; overflow: hidden; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08);">
         <!-- Header -->
         <div style="background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%); padding: 32px 24px; text-align: center; color: #ffffff;">
           <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">
-            ⚠️ Account Deletion Request
+            Account Deletion Request
           </h1>
           <p style="margin: 6px 0 0; font-size: 13px; color: #fecaca; font-weight: 500;">
             DealDoko Nepal • Action Cannot Be Undone

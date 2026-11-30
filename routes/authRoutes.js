@@ -14,6 +14,7 @@ import {
   getMe,
   updateProfile,
   uploadAvatar,
+  updatePassword,
   requestDeleteAccountOtp,
   confirmDeleteAccount,
 } from "../controllers/authController.js";
@@ -50,6 +51,7 @@ router.post("/logout", logout);
 // Protected routes
 router.get("/me", protect, getMe);
 router.put("/profile", protect, updateProfile);
+router.put("/password", protect, updatePassword);
 router.post("/avatar", protect, uploadSingleImage, uploadAvatar);
 
 // ============================================================================
