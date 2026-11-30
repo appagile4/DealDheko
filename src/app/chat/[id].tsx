@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -29,9 +29,15 @@ import { initSocket } from "../../services/socket";
 import { THEME } from "../../constants/theme";
 
 export default function ChatRoomScreen() {
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
+
+  const bottomInset =
+    Platform.OS === "ios"
+      ? (insets.bottom > 0 ? insets.bottom : 8)
+      : Math.max(insets.bottom, 12);
 
   const user = useAppSelector((state) => state.auth.user);
   const conversation = useAppSelector((state) =>
@@ -300,7 +306,7 @@ export default function ChatRoomScreen() {
         />
 
         {/* Input Bar */}
-        <View style={styles.inputContainer}>
+        <View style={[styles.inputContainer, { paddingBottom: bottomInset + 8 }]}>
           <TouchableOpacity
             style={styles.attachBtn}
             onPress={handlePickAttachment}
@@ -485,7 +491,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: THEME.colors.surface,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: THEME.colors.border,
     gap: 8,

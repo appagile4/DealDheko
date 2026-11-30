@@ -10,8 +10,9 @@ import {
   Linking,
   Share,
   Alert,
+  Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -30,9 +31,15 @@ import { THEME } from "../../constants/theme";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 export default function ListingDetailScreen() {
+  const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
+
+  const bottomInset =
+    Platform.OS === "ios"
+      ? (insets.bottom > 0 ? insets.bottom + 6 : 14)
+      : Math.max(insets.bottom, 16) + 10;
 
   const { currentAd, relatedAds, isLoading } = useAppSelector(
     (state) => state.listings,
@@ -160,7 +167,7 @@ export default function ListingDetailScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, backgroundColor: THEME.colors.background }}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 84 + bottomInset }]}
       >
         {/* Photo Gallery Carousel */}
         <View style={styles.galleryContainer}>
@@ -289,7 +296,7 @@ export default function ListingDetailScreen() {
       </ScrollView>
 
       {/* Sticky Bottom Action Bar */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: bottomInset }]}>
         <TouchableOpacity
           style={styles.callButton}
           onPress={handleCall}
@@ -505,7 +512,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: THEME.colors.border,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
     flexDirection: "row",
     gap: 12,
     ...THEME.shadows.lg,
