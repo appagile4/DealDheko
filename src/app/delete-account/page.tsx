@@ -415,30 +415,54 @@ export default function DeleteAccountPage() {
 
             {/* Request OTP Button */}
             {!otpSent ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                onClick={handleRequestOtp}
-                disabled={isSendingOtp || !email.trim() || !reason}
-                leftIcon={
-                  isSendingOtp ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#0047BA]" />
-                  ) : (
-                    <KeyRound className="w-4 h-4 text-[#0047BA]" />
-                  )
-                }
-                className="w-full sm:w-auto font-bold"
-              >
-                {isSendingOtp ? "Sending 6-Digit Code..." : "Send Verification Code"}
-              </Button>
+              <div className="space-y-3 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  onClick={handleRequestOtp}
+                  disabled={isSendingOtp || !email.trim() || !reason}
+                  leftIcon={
+                    isSendingOtp ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0047BA]" />
+                    ) : (
+                      <KeyRound className="w-4 h-4 text-[#0047BA]" />
+                    )
+                  }
+                  className="w-full sm:w-auto font-bold"
+                >
+                  {isSendingOtp ? "Sending 6-Digit Code..." : "Send Verification Code"}
+                </Button>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpSent(true);
+                      setErrorMessage(null);
+                    }}
+                    className="text-xs text-[#0047BA] hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    Already have a verification code? Click here to enter OTP
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="space-y-3 pt-2">
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-start gap-2.5 text-xs text-[#00225E]">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>
-                    A 6-digit verification code was sent to <strong>{email}</strong>. The code expires in 5 minutes.
-                  </span>
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-start justify-between gap-2.5 text-xs text-[#00225E]">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>
+                      Enter the 6-digit verification code sent to <strong>{email}</strong>. The code expires in 5 minutes.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOtpSent(false)}
+                    className="text-[11px] font-bold text-[#0047BA] hover:underline shrink-0 cursor-pointer"
+                  >
+                    Change Email
+                  </button>
                 </div>
 
                 <div className="space-y-1.5">
