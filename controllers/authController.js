@@ -1282,33 +1282,49 @@ export const confirmDeleteAccount = async (req, res) => {
 
     const userId = user._id;
 
-    // 3. Cascade Delete: Advertisements posted by user
-    const deletedAds = await Advertisement.deleteMany({ seller: userId });
+    // 3. Find and cascade delete all advertisements posted by user (and any favorites on those ads)
+    const adFilter = {
+      $or: [
+        { seller: userId },
+        ...(user.phone ? [{ "sellerContact.phone": user.phone }] : []),
+        ...(user.email ? [{ "sellerContact.email": user.email }] : []),
+      ],
+    };
+    const userAds = await Advertisement.find(adFilter).select("_id");
+    const userAdIds = userAds.map((ad) => ad._id);
 
-    // 4. Cascade Delete: Messages sent or received by user
+    if (userAdIds.length > 0) {
+      await Favorite.deleteMany({ advertisement: { $in: userAdIds } });
+    }
+    const deletedAds = await Advertisement.deleteMany(adFilter);
+
+    // 4. Cascade Delete: Conversations and Messages involving user
+    const userConversations = await Conversation.find({ participants: userId }).select("_id");
+    const convIds = userConversations.map((c) => c._id);
+    if (convIds.length > 0) {
+      await Message.deleteMany({ conversation: { $in: convIds } });
+    }
     const deletedMessages = await Message.deleteMany({
       $or: [{ sender: userId }, { recipient: userId }],
     });
-
-    // 5. Cascade Delete: Conversations involving user
     const deletedConversations = await Conversation.deleteMany({
       participants: userId,
     });
 
-    // 6. Cascade Delete: Notifications for or from user
+    // 5. Cascade Delete: Notifications for or from user
     const deletedNotifications = await Notification.deleteMany({
-      $or: [{ recipient: userId }, { sender: userId }],
+      $or: [{ recipient: userId }, { sender: userId }, { user: userId }],
     });
+
+    // 6. Cascade Delete: User saved wishlist / favourites
+    await Favorite.deleteMany({ user: userId });
 
     // 7. Cascade Delete: All OTP records associated with user's email or phone
     const identifiers = [cleanEmail];
     if (user.phone) identifiers.push(user.phone);
     await Otp.deleteMany({ identifier: { $in: identifiers } });
 
-    // 8. Cascade Delete: User saved wishlist / favourites
-    await Favorite.deleteMany({ user: userId });
-
-    // 9. Record audit trail before deleting user document
+    // 8. Record audit trail before deleting user document
     try {
       await AuditLog.create({
         action: "user_deleted",
@@ -1343,6 +1359,8 @@ export const confirmDeleteAccount = async (req, res) => {
       secure: process.env.NODE_ENV === "production",
       sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     });
+    res.clearCookie("refreshToken");
+    res.clearCookie("accessToken");
 
     return res.status(200).json({
       success: true,
