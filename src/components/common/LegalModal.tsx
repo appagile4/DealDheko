@@ -10,6 +10,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { THEME } from "../../constants/theme";
 
 export type LegalModalType = "terms" | "privacy";
@@ -25,6 +26,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   initialType = "terms",
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<LegalModalType>(initialType);
 
   // Sync tab with initialType whenever modal opens
@@ -33,6 +35,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
       setActiveTab(initialType);
     }
   }, [visible, initialType]);
+
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
 
   return (
     <Modal
@@ -308,7 +312,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </ScrollView>
 
               {/* Footer Confirmation Button */}
-              <View style={styles.footerWrap}>
+              <View style={[styles.footerWrap, { paddingBottom: bottomInset + 12 }]}>
                 <TouchableOpacity
                   style={styles.actionBtn}
                   onPress={onClose}
@@ -353,7 +357,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: THEME.radii.xl,
     maxHeight: "88%",
     paddingTop: 10,
-    paddingBottom: Platform.OS === "ios" ? 34 : 20,
+    paddingBottom: 0,
     ...THEME.shadows.lg,
   },
   handleBar: {
@@ -476,9 +480,10 @@ const styles = StyleSheet.create({
   },
   footerWrap: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: THEME.colors.borderLight,
+    backgroundColor: THEME.colors.surface,
   },
   actionBtn: {
     backgroundColor: THEME.colors.primary,

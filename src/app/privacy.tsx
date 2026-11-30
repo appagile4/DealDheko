@@ -36,7 +36,7 @@ export default function PrivacyPolicyScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       {/* App Header */}
       <View style={styles.header}>
         <TouchableOpacity

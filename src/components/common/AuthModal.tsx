@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { THEME } from "../../constants/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authApi } from "../../services/api";
 import googleAuthService from "../../services/googleAuth";
 import { LegalModal, LegalModalType } from "./LegalModal";
@@ -46,8 +47,11 @@ type AuthMode =
 export const AuthModal: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
   const visible = useAppSelector((state) => state.auth.authModalVisible);
   const authError = useAppSelector((state) => state.auth.error);
+
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 34 : 20);
 
   const [mode, setMode] = useState<AuthMode>("initial");
   const [loading, setLoading] = useState(false);
@@ -461,7 +465,7 @@ export const AuthModal: React.FC = () => {
         <TouchableWithoutFeedback onPress={handleClose}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={styles.sheetContainer}>
+              <View style={[styles.sheetContainer, { paddingBottom: bottomInset + 10 }]}>
                 {/* Drag Handle Indicator */}
                 <View style={styles.handleBar} />
 
@@ -1033,7 +1037,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: THEME.radii.xl,
     maxHeight: "85%",
     paddingTop: 10,
-    paddingBottom: Platform.OS === "ios" ? 36 : 24,
+    paddingBottom: 0,
     ...THEME.shadows.lg,
   },
   handleBar: {

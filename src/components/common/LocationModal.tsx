@@ -16,12 +16,16 @@ import { setLocationModalVisible, setCityAndPersist } from "../../store/slices/l
 import { setSelectedCity, fetchApprovedListings } from "../../store/slices/listingsSlice";
 import { POPULAR_CITIES, CityLocation } from "../../constants/locations";
 import { THEME } from "../../constants/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const LocationModal: React.FC = () => {
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const visible = useAppSelector((state) => state.location.locationModalVisible);
   const selectedCity = useAppSelector((state) => state.location.selectedCity);
   const [search, setSearch] = useState("");
+
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
 
   const filteredCities = POPULAR_CITIES.filter(
     (c) =>
@@ -49,7 +53,7 @@ export const LocationModal: React.FC = () => {
       <TouchableWithoutFeedback onPress={handleClose}>
         <View style={styles.backdrop}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheetContainer}>
+            <View style={[styles.sheetContainer, { paddingBottom: bottomInset + 10 }]}>
               <View style={styles.handleBar} />
 
               <View style={styles.header}>
@@ -140,7 +144,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: THEME.radii.xl,
     maxHeight: "75%",
     paddingTop: 10,
-    paddingBottom: Platform.OS === "ios" ? 34 : 20,
+    paddingBottom: 0,
     ...THEME.shadows.lg,
   },
   handleBar: {

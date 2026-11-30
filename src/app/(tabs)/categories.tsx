@@ -10,6 +10,7 @@ import {
   Modal,
   TextInput,
   StatusBar,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -18,6 +19,7 @@ import { useAppDispatch } from "../../store/hooks";
 import { setSelectedCategory } from "../../store/slices/listingsSlice";
 import { CATEGORIES, Category } from "../../constants/categories";
 import { THEME } from "../../constants/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CARD_GAP = 12;
@@ -27,6 +29,8 @@ const CARD_WIDTH = (SCREEN_WIDTH - PADDING * 2 - CARD_GAP) / 2;
 export default function CategoriesScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCatModal, setSelectedCatModal] = useState<Category | null>(null);
@@ -148,7 +152,7 @@ export default function CategoriesScreen() {
             onPress={() => setSelectedCatModal(null)}
           />
 
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: bottomInset + 12 }]}>
             {/* Sheet Handle */}
             <View style={styles.modalHandle} />
 
@@ -372,7 +376,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 32,
+    paddingBottom: 0,
     maxHeight: "80%",
     ...THEME.shadows.lg,
   },
