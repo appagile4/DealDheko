@@ -142,13 +142,17 @@ export default function DeleteAccountScreen() {
 
               Alert.alert(
                 "Account Deleted",
-                "Your DealDoko account and associated data have been permanently deleted.",
+                "Your DealDoko account and all associated data have been permanently deleted.",
                 [
                   {
                     text: "OK",
                     onPress: () => router.replace("/(tabs)" as any),
                   },
-                ]
+                ],
+                {
+                  cancelable: false,
+                  onDismiss: () => router.replace("/(tabs)" as any),
+                }
               );
             } catch (err: any) {
               Alert.alert(

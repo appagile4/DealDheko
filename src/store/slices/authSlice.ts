@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import storage from "../../services/storage";
 import { authApi } from "../../services/api";
+import { googleAuthService } from "../../services/googleAuth";
 
 export interface UserProfile {
   _id: string;
@@ -243,6 +244,15 @@ export const deleteAccountThunk = createAsyncThunk(
       await storage.removeItem("dealdheko_auth_token");
       await storage.removeItem("dealdoko_user");
       await storage.removeItem("dealdheko_user");
+      await storage.removeItem("dealdoko_favourite_ids");
+      await storage.removeItem("dealdoko_favourite_items");
+      await storage.removeItem("dealdheko_favourite_ids");
+      await storage.removeItem("dealdheko_favourite_items");
+      try {
+        await googleAuthService.signOut();
+      } catch {
+        // ignore
+      }
       return null;
     } catch (err: any) {
       return rejectWithValue(
@@ -258,6 +268,13 @@ export const logoutUser = createAsyncThunk("auth/logout", async () => {
   await storage.removeItem("dealdheko_auth_token");
   await storage.removeItem("dealdoko_user");
   await storage.removeItem("dealdheko_user");
+  await storage.removeItem("dealdoko_favourite_ids");
+  await storage.removeItem("dealdoko_favourite_items");
+  try {
+    await googleAuthService.signOut();
+  } catch {
+    // ignore
+  }
   return null;
 });
 
