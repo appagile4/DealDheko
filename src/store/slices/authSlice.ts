@@ -14,6 +14,7 @@ export interface UserProfile {
   isVerified?: boolean;
   role?: string;
   authProvider?: string;
+  hasPassword?: boolean;
   createdAt?: string;
 }
 

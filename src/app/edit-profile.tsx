@@ -37,6 +37,57 @@ export default function EditProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
+  // Password state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const handleUpdatePassword = async () => {
+    const hasExisting = Boolean(user?.hasPassword);
+    if (hasExisting && !currentPassword.trim()) {
+      Alert.alert("Required", "Please enter your current password.");
+      return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+      Alert.alert("Validation Error", "New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert("Validation Error", "Passwords do not match. Please re-enter.");
+      return;
+    }
+
+    try {
+      setSavingPassword(true);
+      const res = await authApi.updatePassword({
+        currentPassword: hasExisting ? currentPassword : undefined,
+        newPassword,
+      });
+
+      if (res.data?.success) {
+        Alert.alert(
+          "Success",
+          res.data.message || (hasExisting ? "Password updated successfully!" : "Password created and set successfully!")
+        );
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        dispatch(updateUser({ hasPassword: true }));
+      } else {
+        Alert.alert("Error", res.data?.message || "Failed to update password.");
+      }
+    } catch (err: any) {
+      const msg = err.response?.data?.message || err.message || "Failed to update password.";
+      Alert.alert("Error", msg);
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   const handlePickAvatar = async () => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -220,6 +271,128 @@ export default function EditProfileScreen() {
           )}
         </TouchableOpacity>
 
+        {/* Password & Security Card */}
+        <View style={styles.formCard}>
+          <View style={styles.cardHeaderRow}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="shield-checkmark" size={18} color={THEME.colors.primary} />
+              <Text style={styles.cardTitle}>Password &amp; Security</Text>
+            </View>
+            <View
+              style={[
+                styles.securityBadge,
+                { backgroundColor: !user?.hasPassword ? "#FEF3C7" : "#DCFCE7" },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.securityBadgeText,
+                  { color: !user?.hasPassword ? "#92400E" : "#166534" },
+                ]}
+              >
+                {!user?.hasPassword ? "No Password Set" : "Password Active"}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.cardSubtext}>
+            {!user?.hasPassword
+              ? "You registered with Google or OTP. You can set a password directly below without needing any current password."
+              : "Update your password to keep your account safe."}
+          </Text>
+
+          {/* Current Password Field (ONLY shown if user already has a password set) */}
+          {user?.hasPassword && (
+            <View style={{ marginTop: 10 }}>
+              <Text style={styles.label}>Current Password *</Text>
+              <View style={styles.passwordInputContainer}>
+                <TextInput
+                  style={styles.passwordInput}
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  secureTextEntry={!showCurrentPassword}
+                  placeholder="Enter current password"
+                  placeholderTextColor={THEME.colors.textMuted}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowCurrentPassword(!showCurrentPassword)}
+                  style={styles.eyeBtn}
+                >
+                  <Ionicons
+                    name={showCurrentPassword ? "eye-off-outline" : "eye-outline"}
+                    size={18}
+                    color={THEME.colors.textMuted}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* New Password Field */}
+          <View style={{ marginTop: 10 }}>
+            <Text style={styles.label}>New Password (min 6 characters) *</Text>
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                value={newPassword}
+                onChangeText={setNewPassword}
+                secureTextEntry={!showNewPassword}
+                placeholder="At least 6 characters"
+                placeholderTextColor={THEME.colors.textMuted}
+              />
+              <TouchableOpacity
+                onPress={() => setShowNewPassword(!showNewPassword)}
+                style={styles.eyeBtn}
+              >
+                <Ionicons
+                  name={showNewPassword ? "eye-off-outline" : "eye-outline"}
+                  size={18}
+                  color={THEME.colors.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Confirm New Password Field */}
+          <View style={{ marginTop: 10 }}>
+            <Text style={styles.label}>Confirm New Password *</Text>
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry={!showConfirmPassword}
+                placeholder="Re-enter new password"
+                placeholderTextColor={THEME.colors.textMuted}
+              />
+              <TouchableOpacity
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                style={styles.eyeBtn}
+              >
+                <Ionicons
+                  name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                  size={18}
+                  color={THEME.colors.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.passwordActionBtn, savingPassword && { opacity: 0.6 }]}
+            onPress={handleUpdatePassword}
+            disabled={savingPassword}
+          >
+            {savingPassword ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.passwordActionText}>
+                {!user?.hasPassword ? "Set Password" : "Update Password"}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
         {/* Delete Account Action */}
         <TouchableOpacity
           style={styles.deleteAccountBtn}
@@ -385,6 +558,64 @@ const styles = StyleSheet.create({
   deleteAccountBtnText: {
     color: THEME.colors.danger,
     fontSize: 14,
+    fontWeight: "700",
+  },
+  cardHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  cardTitle: {
+    fontSize: THEME.typography.sizes.base,
+    fontWeight: "700",
+    color: THEME.colors.navy,
+  },
+  securityBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.radii.full,
+  },
+  securityBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  cardSubtext: {
+    fontSize: THEME.typography.sizes.xs,
+    color: THEME.colors.textMuted,
+    lineHeight: 16,
+    marginBottom: 4,
+  },
+  passwordInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    borderRadius: THEME.radii.md,
+    backgroundColor: THEME.colors.background,
+    paddingHorizontal: 12,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 44,
+    fontSize: THEME.typography.sizes.sm,
+    color: THEME.colors.text,
+  },
+  eyeBtn: {
+    padding: 6,
+  },
+  passwordActionBtn: {
+    backgroundColor: THEME.colors.navy,
+    borderRadius: THEME.radii.md,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 14,
+    ...THEME.shadows.sm,
+  },
+  passwordActionText: {
+    color: "#FFFFFF",
+    fontSize: THEME.typography.sizes.sm,
     fontWeight: "700",
   },
 });

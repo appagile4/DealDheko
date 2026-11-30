@@ -99,6 +99,8 @@ export const authApi = {
     apiClient.post("/auth/avatar", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     }),
+  updatePassword: (data: { currentPassword?: string; newPassword: string }) =>
+    apiClient.put("/auth/password", data),
 
   // Account & Data Deletion
   requestDeleteAccountOtp: (email: string) =>
