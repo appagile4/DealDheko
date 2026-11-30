@@ -288,21 +288,33 @@ export default function DeleteAccountScreen() {
             </View>
 
             {!otpSent ? (
-              <TouchableOpacity
-                style={styles.sendOtpBtn}
-                onPress={handleSendOtp}
-                disabled={isSendingOtp || !email.trim() || !selectedReason}
-                activeOpacity={0.8}
-              >
-                {isSendingOtp ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="keypad-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.sendOtpBtnText}>Send Verification Code</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              <View>
+                <TouchableOpacity
+                  style={styles.sendOtpBtn}
+                  onPress={handleSendOtp}
+                  disabled={isSendingOtp || !email.trim() || !selectedReason}
+                  activeOpacity={0.8}
+                >
+                  {isSendingOtp ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="keypad-outline" size={18} color="#FFFFFF" />
+                      <Text style={styles.sendOtpBtnText}>Send Verification Code</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setOtpSent(true)}
+                  style={{ marginTop: 10, alignItems: "center" }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 12, color: THEME.colors.primary, fontWeight: "600" }}>
+                    Already have a verification code? Click to enter OTP
+                  </Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <View style={styles.otpBox}>
                 <Text style={styles.otpLabel}>Enter 6-Digit Code:</Text>
@@ -326,9 +338,14 @@ export default function DeleteAccountScreen() {
                     </Text>
                   </TouchableOpacity>
                 </View>
-                <Text style={styles.otpNotice}>
-                  Code sent to {email}. Valid for 5 minutes.
-                </Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                  <Text style={styles.otpNotice}>
+                    Code sent to {email}. Valid for 5m.
+                  </Text>
+                  <TouchableOpacity onPress={() => setOtpSent(false)}>
+                    <Text style={{ fontSize: 11, color: THEME.colors.primary, fontWeight: "700" }}>Change Email</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </View>
