@@ -128,7 +128,7 @@ export function ProductDetailView({ product, relatedProducts }: ProductDetailVie
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
                 </button>
-                <WishlistButton productId={product.id} size="md" />
+                <WishlistButton productId={product.id} product={product} size="md" />
               </div>
             </div>
 

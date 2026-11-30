@@ -1,0 +1,79 @@
+import api from "./api";
+import { BackendAdvertisement, mapAdToProduct } from "./advertisementApi";
+import { Product } from "@/types/product";
+
+export interface FavoritesApiResponse {
+  success: boolean;
+  count: number;
+  favoriteIds: string[];
+  advertisements: BackendAdvertisement[];
+  favorites?: any[];
+}
+
+export interface ToggleFavoriteApiResponse {
+  success: boolean;
+  isFavorited: boolean;
+  advertisementId: string;
+  count: number;
+  message: string;
+}
+
+export const favoritesApi = {
+  /**
+   * Fetch all saved advertisements with full populated details for the authenticated user
+   */
+  async getFavorites(): Promise<{ products: Product[]; favoriteIds: string[]; count: number }> {
+    const res = await api.get<FavoritesApiResponse>("/favorites");
+    const ads = res.data.advertisements || [];
+    const products = ads.map(mapAdToProduct);
+    const favoriteIds =
+      res.data.favoriteIds && res.data.favoriteIds.length > 0
+        ? res.data.favoriteIds
+        : products.map((p) => p.id);
+
+    return {
+      products,
+      favoriteIds,
+      count: res.data.count ?? products.length,
+    };
+  },
+
+  /**
+   * Fetch only the favorite IDs for fast sync
+   */
+  async getFavoriteIds(): Promise<{ favoriteIds: string[]; count: number }> {
+    const res = await api.get<{ success: boolean; count: number; favoriteIds: string[] }>(
+      "/favorites/ids"
+    );
+    return {
+      favoriteIds: res.data.favoriteIds || [],
+      count: res.data.count ?? (res.data.favoriteIds?.length || 0),
+    };
+  },
+
+  /**
+   * Toggle favorite state for an advertisement
+   */
+  async toggleFavorite(adId: string): Promise<ToggleFavoriteApiResponse> {
+    const res = await api.post<ToggleFavoriteApiResponse>(`/favorites/toggle/${adId}`);
+    return res.data;
+  },
+
+  /**
+   * Remove an advertisement from favorites
+   */
+  async removeFavorite(adId: string): Promise<ToggleFavoriteApiResponse> {
+    const res = await api.delete<ToggleFavoriteApiResponse>(`/favorites/${adId}`);
+    return res.data;
+  },
+
+  /**
+   * Clear all favorites for current user
+   */
+  async clearFavorites(): Promise<{ success: boolean; message: string }> {
+    const res = await api.delete("/favorites");
+    return res.data;
+  },
+};
+
+export default favoritesApi;

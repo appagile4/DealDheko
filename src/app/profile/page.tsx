@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 
 export default function ProfilePage() {
-  const { user, logout, userAds, wishlist } = useMarketplace();
+  const { user, logout, userAds, wishlist, savedProducts } = useMarketplace();
   const [activeTab, setActiveTab] = useState<"my-ads" | "wishlist">("my-ads");
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
 
@@ -132,8 +132,18 @@ export default function ProfilePage() {
     );
   }
 
-  // Saved items from wishlist
-  const savedAds = [...userAds, ...MOCK_PRODUCTS].filter((p) => wishlist.includes(p.id));
+  // Saved items from wishlist (populated backend ads + any fallback)
+  const savedAds = React.useMemo(() => {
+    const map = new Map<string, any>();
+    savedProducts.forEach((p) => map.set(p.id, p));
+    const fallbackPool = [...userAds, ...MOCK_PRODUCTS];
+    fallbackPool.forEach((p) => {
+      if (wishlist.includes(p.id) && !map.has(p.id)) {
+        map.set(p.id, p);
+      }
+    });
+    return Array.from(map.values()).filter((p) => wishlist.includes(p.id));
+  }, [savedProducts, wishlist, userAds]);
 
   // Filter backend ads
   const filteredAds = backendAds.filter((ad) => {

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Product } from "@/types/product";
 import { MOCK_PRODUCTS } from "@/data/products";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { logoutUser, updateUserProfile, uploadUserAvatar } from "@/store/slices/authSlice";
+import { favoritesApi } from "@/lib/favoritesApi";
 
 export interface MockUser {
   id: string;
@@ -22,7 +23,10 @@ interface MarketplaceContextType {
   selectedLocation: string;
   setSelectedLocation: (city: string) => void;
   wishlist: string[];
-  toggleWishlist: (productId: string) => void;
+  savedProducts: Product[];
+  isLoadingWishlist: boolean;
+  refreshWishlist: () => Promise<void>;
+  toggleWishlist: (productId: string, productData?: Product) => Promise<void> | void;
   isWishlisted: (productId: string) => boolean;
   wishlistCount: number;
   recentSearches: string[];
@@ -56,6 +60,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
   const [selectedLocation, setSelectedLocationState] = useState<string>("All Nepal");
   const [wishlist, setWishlist] = useState<string[]>([]);
+  const [savedProducts, setSavedProducts] = useState<Product[]>([]);
+  const [isLoadingWishlist, setIsLoadingWishlist] = useState<boolean>(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([
     "iPhone 14 Pro",
     "Royal Enfield Classic 350",
@@ -87,12 +93,46 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     }
   }, [reduxUser]);
 
+  // Fetch full favorites from backend for authenticated user
+  const refreshWishlist = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("dealdoko_token") : null;
+    if (!token && !reduxUser) return;
+    setIsLoadingWishlist(true);
+    try {
+      const data = await favoritesApi.getFavorites();
+      setSavedProducts(data.products);
+      setWishlist(data.favoriteIds);
+      try {
+        localStorage.setItem("deal_dheko_wishlist", JSON.stringify(data.favoriteIds));
+        localStorage.setItem("deal_dheko_saved_products", JSON.stringify(data.products));
+      } catch {
+        // ignore
+      }
+    } catch (err) {
+      console.warn("[MarketplaceContext] Failed to fetch favorites:", err);
+    } finally {
+      setIsLoadingWishlist(false);
+    }
+  }, [reduxUser]);
+
+  // Sync wishlist on user login/auth change
+  useEffect(() => {
+    if (reduxUser) {
+      refreshWishlist();
+    }
+  }, [reduxUser, refreshWishlist]);
+
   // Hydrate from localStorage on client mount
   useEffect(() => {
     try {
       const savedWishlist = localStorage.getItem("deal_dheko_wishlist");
       if (savedWishlist) {
         setWishlist(JSON.parse(savedWishlist));
+      }
+
+      const savedProductsJson = localStorage.getItem("deal_dheko_saved_products");
+      if (savedProductsJson) {
+        setSavedProducts(JSON.parse(savedProductsJson));
       }
 
       const savedLocation = localStorage.getItem("deal_dheko_location");
@@ -134,17 +174,60 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const toggleWishlist = (productId: string) => {
-    setWishlist((prev) => {
-      const exists = prev.includes(productId);
-      const updated = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-      try {
-        localStorage.setItem("deal_dheko_wishlist", JSON.stringify(updated));
-      } catch {
-        // ignore
+  const toggleWishlist = async (productId: string, productData?: Product) => {
+    const wasWishlisted = wishlist.includes(productId);
+    const updatedWishlist = wasWishlisted
+      ? wishlist.filter((id) => id !== productId)
+      : [...wishlist, productId];
+
+    // Optimistically update wishlist IDs
+    setWishlist(updatedWishlist);
+    try {
+      localStorage.setItem("deal_dheko_wishlist", JSON.stringify(updatedWishlist));
+    } catch {
+      // ignore
+    }
+
+    // Optimistically update savedProducts
+    let updatedProducts = [...savedProducts];
+    if (wasWishlisted) {
+      updatedProducts = updatedProducts.filter((p) => p.id !== productId);
+    } else if (productData) {
+      if (!updatedProducts.some((p) => p.id === productId)) {
+        updatedProducts = [productData, ...updatedProducts];
       }
-      return updated;
-    });
+    } else {
+      const found = [...userAds, ...MOCK_PRODUCTS].find((p) => p.id === productId);
+      if (found && !updatedProducts.some((p) => p.id === productId)) {
+        updatedProducts = [found, ...updatedProducts];
+      }
+    }
+    setSavedProducts(updatedProducts);
+    try {
+      localStorage.setItem("deal_dheko_saved_products", JSON.stringify(updatedProducts));
+    } catch {
+      // ignore
+    }
+
+    // Call backend API if user is authenticated
+    const token = typeof window !== "undefined" ? localStorage.getItem("dealdoko_token") : null;
+    if (reduxUser || token) {
+      try {
+        await favoritesApi.toggleFavorite(productId);
+      } catch (error) {
+        console.error("[MarketplaceContext] Backend toggleFavorite error:", error);
+        // Rollback on failure
+        setWishlist((current) => {
+          const reverted = wasWishlisted
+            ? [...current, productId]
+            : current.filter((id) => id !== productId);
+          try {
+            localStorage.setItem("deal_dheko_wishlist", JSON.stringify(reverted));
+          } catch {}
+          return reverted;
+        });
+      }
+    }
   };
 
   const isWishlisted = (productId: string) => wishlist.includes(productId);
@@ -199,9 +282,13 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const logout = () => {
     dispatch(logoutUser());
     setUser(null);
+    setWishlist([]);
+    setSavedProducts([]);
     try {
       localStorage.removeItem("deal_dheko_user");
       localStorage.removeItem("dealdoko_token");
+      localStorage.removeItem("deal_dheko_wishlist");
+      localStorage.removeItem("deal_dheko_saved_products");
     } catch {
       // ignore
     }
@@ -302,6 +389,9 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         selectedLocation,
         setSelectedLocation,
         wishlist,
+        savedProducts,
+        isLoadingWishlist,
+        refreshWishlist,
         toggleWishlist,
         isWishlisted,
         wishlistCount: wishlist.length,

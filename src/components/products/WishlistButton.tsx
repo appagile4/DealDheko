@@ -3,14 +3,16 @@
 import React from "react";
 import { Heart } from "lucide-react";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { Product } from "@/types/product";
 
 interface WishlistButtonProps {
   productId: string;
+  product?: Product;
   className?: string;
   size?: "sm" | "md" | "lg";
 }
 
-export function WishlistButton({ productId, className = "", size = "md" }: WishlistButtonProps) {
+export function WishlistButton({ productId, product, className = "", size = "md" }: WishlistButtonProps) {
   const { isWishlisted, toggleWishlist } = useMarketplace();
   const wishlisted = isWishlisted(productId);
 
@@ -29,7 +31,7 @@ export function WishlistButton({ productId, className = "", size = "md" }: Wishl
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(productId);
+    toggleWishlist(productId, product);
   };
 
   return (

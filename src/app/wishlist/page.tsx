@@ -1,20 +1,29 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { MOCK_PRODUCTS } from "@/data/products";
 import { ProductCard } from "@/components/products/ProductCard";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import { EmptyState } from "@/components/common/EmptyState";
-import { Heart, Trash2 } from "lucide-react";
+import { Heart } from "lucide-react";
 
 export default function WishlistPage() {
-  const { wishlist, userAds } = useMarketplace();
+  const { wishlist, savedProducts, isLoadingWishlist, userAds } = useMarketplace();
 
-  // Find all saved products from mock products + user posted ads
-  const allAvailable = [...userAds, ...MOCK_PRODUCTS];
-  const savedProducts = allAvailable.filter((p) => wishlist.includes(p.id));
+  // Combine live saved products from backend with any fallback cached items
+  const displayProducts = useMemo(() => {
+    const map = new Map<string, any>();
+    savedProducts.forEach((p) => map.set(p.id, p));
+    const fallbackPool = [...userAds, ...MOCK_PRODUCTS];
+    fallbackPool.forEach((p) => {
+      if (wishlist.includes(p.id) && !map.has(p.id)) {
+        map.set(p.id, p);
+      }
+    });
+    return Array.from(map.values()).filter((p) => wishlist.includes(p.id));
+  }, [savedProducts, wishlist, userAds]);
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
@@ -36,15 +45,28 @@ export default function WishlistPage() {
               My Saved Advertisements
             </h1>
             <p className="text-xs sm:text-sm text-slate-500">
-              You have {savedProducts.length} saved {savedProducts.length === 1 ? "ad" : "ads"}
+              You have {displayProducts.length} saved {displayProducts.length === 1 ? "ad" : "ads"}
             </p>
           </div>
         </div>
       </div>
 
-      {savedProducts.length > 0 ? (
+      {isLoadingWishlist && displayProducts.length === 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {savedProducts.map((product) => (
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden animate-pulse p-4 space-y-4"
+            >
+              <div className="w-full h-48 bg-slate-100 rounded-xl" />
+              <div className="h-4 bg-slate-100 rounded w-3/4" />
+              <div className="h-4 bg-slate-100 rounded w-1/2" />
+            </div>
+          ))}
+        </div>
+      ) : displayProducts.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+          {displayProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>

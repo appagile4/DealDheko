@@ -40,7 +40,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 
         {/* Wishlist Button */}
         <div className="absolute top-2.5 right-2.5 z-10">
-          <WishlistButton productId={product.id} size="sm" />
+          <WishlistButton productId={product.id} product={product} size="sm" />
         </div>
       </Link>
 
