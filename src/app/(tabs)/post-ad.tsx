@@ -10,8 +10,9 @@ import {
   Alert,
   Platform,
   Image,
+  KeyboardAvoidingView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -26,6 +27,8 @@ import { THEME } from "../../constants/theme";
 export default function PostAdScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
   const { user, isAuthenticated } = useAppSelector((state) => state.auth);
 
   // Form state
@@ -253,11 +256,19 @@ export default function PostAdScreen() {
         <Text style={styles.headerSubtitle}>Sell to buyers across Nepal</Text>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        style={{ flex: 1, backgroundColor: THEME.colors.background }}
-        contentContainerStyle={styles.scrollContent}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          style={{ flex: 1, backgroundColor: THEME.colors.background }}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomInset + 80 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Step 1: Photos */}
         <View style={styles.cardSection}>
           <Text style={styles.sectionTitle}>1. Upload Photos (Up to 10)</Text>
@@ -453,7 +464,8 @@ export default function PostAdScreen() {
           By publishing, you agree to our Marketplace Terms and safety guidelines. Ads enter pending review for quality assurance.
         </Text>
       </ScrollView>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>
   );
 }
 

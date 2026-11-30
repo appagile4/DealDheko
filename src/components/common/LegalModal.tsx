@@ -136,7 +136,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               {/* Scrollable Legal Document Body */}
               <ScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[
+                  styles.scrollContent,
+                  { paddingBottom: bottomInset + 80 },
+                ]}
               >
                 {activeTab === "terms" ? (
                   <View style={styles.docContainer}>

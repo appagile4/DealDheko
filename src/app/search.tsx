@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Dimensions,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -37,6 +39,7 @@ export default function SearchScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
 
   const [query, setQuery] = useState(params.q || "");
@@ -224,82 +227,25 @@ export default function SearchScreen() {
       </View>
 
       {/* Results, Empty State, or Recent Searches */}
-      {isSearching ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={THEME.colors.primary} />
-          <Text style={styles.loadingText}>Searching listings...</Text>
-        </View>
-      ) : !hasSearched ? (
-        /* State 1: Initial screen before search */
-        <ScrollView
-          contentContainerStyle={[
-            styles.recentSearchesContainer,
-            { paddingBottom: Math.max(insets.bottom + 20, 36) },
-          ]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.recentTitle}>Popular Searches</Text>
-          <View style={styles.tagsContainer}>
-            {RECENT_SEARCHES.map((tag) => (
-              <TouchableOpacity
-                key={tag}
-                style={styles.tagPill}
-                onPress={() => {
-                  setQuery(tag);
-                  handleSearch(tag, activeCategory);
-                }}
-              >
-                <Ionicons
-                  name="trending-up"
-                  size={14}
-                  color={THEME.colors.primary}
-                />
-                <Text style={styles.tagText}>{tag}</Text>
-              </TouchableOpacity>
-            ))}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {isSearching ? (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={THEME.colors.primary} />
+            <Text style={styles.loadingText}>Searching listings...</Text>
           </View>
-        </ScrollView>
-      ) : searchResults.length === 0 ? (
-        /* State 2: No search results found (DDA-SEARCH-07) */
-        <ScrollView
-          contentContainerStyle={[
-            styles.emptyScrollContent,
-            { paddingBottom: Math.max(insets.bottom + 24, 40) },
-          ]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.emptyCard}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons
-                name="search-outline"
-                size={36}
-                color={THEME.colors.primary}
-              />
-            </View>
-            <Text style={styles.emptyTitle}>No matching listings found</Text>
-            <Text style={styles.emptySubtitle}>
-              {lastSearchedKeyword
-                ? `We couldn't find any results for "${lastSearchedKeyword}". Check for typos or try searching with different keywords.`
-                : `We couldn't find any listings matching your selected category in ${selectedCity}.`}
-            </Text>
-
-            <TouchableOpacity
-              style={styles.clearSearchBtn}
-              onPress={handleReset}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="close-circle-outline"
-                size={16}
-                color={THEME.colors.primary}
-              />
-              <Text style={styles.clearSearchBtnText}>Clear Search & Filters</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Popular searches suggestions */}
-          <View style={styles.suggestionsContainer}>
-            <Text style={styles.suggestionsTitle}>Popular Searches</Text>
+        ) : !hasSearched ? (
+          /* State 1: Initial screen before search */
+          <ScrollView
+            contentContainerStyle={[
+              styles.recentSearchesContainer,
+              { paddingBottom: bottomInset + 80 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={styles.recentTitle}>Popular Searches</Text>
             <View style={styles.tagsContainer}>
               {RECENT_SEARCHES.map((tag) => (
                 <TouchableOpacity
@@ -319,31 +265,94 @@ export default function SearchScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
-        </ScrollView>
-      ) : (
-        /* State 3: Search results list */
-        <FlatList
-          data={searchResults}
-          keyExtractor={(item) => item._id}
-          numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
-          contentContainerStyle={[
-            styles.resultsContent,
-            { paddingBottom: Math.max(insets.bottom + 24, 40) },
-          ]}
-          renderItem={({ item }) => (
-            <ProductCard item={item} width={CARD_WIDTH} />
-          )}
-          ListHeaderComponent={
-            <Text style={styles.resultsCount}>
-              Found {searchResults.length}{" "}
-              {searchResults.length === 1 ? "result" : "results"} in{" "}
-              {selectedCity}
-            </Text>
-          }
-        />
-      )}
+          </ScrollView>
+        ) : searchResults.length === 0 ? (
+          /* State 2: No search results found (DDA-SEARCH-07) */
+          <ScrollView
+            contentContainerStyle={[
+              styles.emptyScrollContent,
+              { paddingBottom: bottomInset + 80 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons
+                  name="search-outline"
+                  size={36}
+                  color={THEME.colors.primary}
+                />
+              </View>
+              <Text style={styles.emptyTitle}>No matching listings found</Text>
+              <Text style={styles.emptySubtitle}>
+                {lastSearchedKeyword
+                  ? `We couldn't find any results for "${lastSearchedKeyword}". Check for typos or try searching with different keywords.`
+                  : `We couldn't find any listings matching your selected category in ${selectedCity}.`}
+              </Text>
+
+              <TouchableOpacity
+                style={styles.clearSearchBtn}
+                onPress={handleReset}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="close-circle-outline"
+                  size={16}
+                  color={THEME.colors.primary}
+                />
+                <Text style={styles.clearSearchBtnText}>Clear Search & Filters</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Popular searches suggestions */}
+            <View style={styles.suggestionsContainer}>
+              <Text style={styles.suggestionsTitle}>Popular Searches</Text>
+              <View style={styles.tagsContainer}>
+                {RECENT_SEARCHES.map((tag) => (
+                  <TouchableOpacity
+                    key={tag}
+                    style={styles.tagPill}
+                    onPress={() => {
+                      setQuery(tag);
+                      handleSearch(tag, activeCategory);
+                    }}
+                  >
+                    <Ionicons
+                      name="trending-up"
+                      size={14}
+                      color={THEME.colors.primary}
+                    />
+                    <Text style={styles.tagText}>{tag}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </ScrollView>
+        ) : (
+          /* State 3: Search results list */
+          <FlatList
+            data={searchResults}
+            keyExtractor={(item) => item._id}
+            numColumns={2}
+            columnWrapperStyle={styles.columnWrapper}
+            contentContainerStyle={[
+              styles.resultsContent,
+              { paddingBottom: bottomInset + 80 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <ProductCard item={item} width={CARD_WIDTH} />
+            )}
+            ListHeaderComponent={
+              <Text style={styles.resultsCount}>
+                Found {searchResults.length}{" "}
+                {searchResults.length === 1 ? "result" : "results"} in{" "}
+                {selectedCity}
+              </Text>
+            }
+          />
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -8,8 +8,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
+  KeyboardAvoidingView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -23,6 +25,8 @@ import { THEME } from "../constants/theme";
 export default function EditProfileScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
   const user = useAppSelector((state) => state.auth.user);
 
   const [name, setName] = useState(user?.name || "");
@@ -187,11 +191,19 @@ export default function EditProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        style={{ flex: 1, backgroundColor: THEME.colors.background }}
-        contentContainerStyle={styles.content}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          style={{ flex: 1, backgroundColor: THEME.colors.background }}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: bottomInset + 80 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Avatar Section */}
         <View style={styles.avatarSection}>
           <View style={styles.avatarWrap}>
@@ -403,7 +415,8 @@ export default function EditProfileScreen() {
           <Text style={styles.deleteAccountBtnText}>Delete Account</Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>
   );
 }
 

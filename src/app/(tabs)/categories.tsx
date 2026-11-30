@@ -11,6 +11,7 @@ import {
   TextInput,
   StatusBar,
   Platform,
+  KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -63,39 +64,47 @@ export default function CategoriesScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <StatusBar barStyle="dark-content" />
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>All Categories</Text>
-        <Text style={styles.headerSubtitle}>
-          Select a category to explore deals across Nepal
-        </Text>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>All Categories</Text>
+          <Text style={styles.headerSubtitle}>
+            Select a category to explore deals across Nepal
+          </Text>
 
-        {/* Search Filter Bar */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={18} color={THEME.colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search categories or subcategories..."
-            placeholderTextColor={THEME.colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")}>
-              <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
-            </TouchableOpacity>
-          )}
+          {/* Search Filter Bar */}
+          <View style={styles.searchBar}>
+            <Ionicons name="search-outline" size={18} color={THEME.colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search categories or subcategories..."
+              placeholderTextColor={THEME.colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              clearButtonMode="while-editing"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-      </View>
 
-      {/* Main Body Area */}
-      <View style={styles.body}>
-        {/* Grid of Square Category Cards */}
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
+        {/* Main Body Area */}
+        <View style={styles.body}>
+          {/* Grid of Square Category Cards */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: bottomInset + 80 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
           <View style={styles.gridContainer}>
             {filteredCategories.map((cat) => (
               <TouchableOpacity
@@ -137,6 +146,7 @@ export default function CategoriesScreen() {
           )}
         </ScrollView>
       </View>
+    </KeyboardAvoidingView>
 
       {/* Subcategories Bottom Sheet Modal */}
       <Modal

@@ -507,7 +507,10 @@ export const AuthModal: React.FC = () => {
 
                 <ScrollView
                   showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.sheetContent}
+                  contentContainerStyle={[
+                    styles.sheetContent,
+                    { paddingBottom: bottomInset + 80 },
+                  ]}
                   keyboardShouldPersistTaps="handled"
                 >
                 {/* Brand Logo & Header */}

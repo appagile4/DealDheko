@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { THEME } from "../constants/theme";
 
 const GOLDEN_RULES = [
@@ -63,6 +63,8 @@ const DONTS = [
 
 export default function SafetyTipsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 16);
 
   const handleReportAd = () => {
     Linking.openURL("mailto:support@dealdoko.com?subject=Report%20Suspicious%20Ad%20or%20User");
@@ -92,7 +94,10 @@ export default function SafetyTipsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, backgroundColor: THEME.colors.background }}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomInset + 80 },
+        ]}
       >
         {/* Hero Card */}
         <View style={styles.heroCard}>

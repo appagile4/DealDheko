@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { THEME } from "../../constants/theme";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { logoutUser, setAuthModalVisible } from "../../store/slices/authSlice";
@@ -17,6 +17,8 @@ import { logoutUser, setAuthModalVisible } from "../../store/slices/authSlice";
 export default function AccountScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 16);
   const { user, isAuthenticated } = useAppSelector((state) => state.auth);
   const myAds = useAppSelector((state) => state.myAds.ads);
   const favourites = useAppSelector((state) => state.favourites.favouriteIds);
@@ -43,7 +45,10 @@ export default function AccountScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={{ flex: 1, backgroundColor: THEME.colors.background }}
-          contentContainerStyle={styles.guestContainer}
+          contentContainerStyle={[
+            styles.guestContainer,
+            { paddingBottom: bottomInset + 80 },
+          ]}
         >
           <View style={styles.guestAvatar}>
             <Ionicons name="person" size={40} color={THEME.colors.textMuted} />
@@ -151,7 +156,10 @@ export default function AccountScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, backgroundColor: THEME.colors.background }}
-        contentContainerStyle={styles.contentList}
+        contentContainerStyle={[
+          styles.contentList,
+          { paddingBottom: bottomInset + 80 },
+        ]}
       >
         {/* Profile Card */}
         <View style={styles.profileCard}>
