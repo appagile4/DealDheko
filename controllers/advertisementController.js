@@ -1,6 +1,7 @@
 import Advertisement from "../models/Advertisement.js";
 import Notification from "../models/Notification.js";
 import User from "../models/User.js";
+import Favorite from "../models/Favorite.js";
 import { getIO } from "../config/socket.js";
 
 /**
@@ -517,6 +518,9 @@ export const deleteAdvertisement = async (req, res) => {
     }
 
     await ad.deleteOne();
+
+    // Clean up any favorites referencing the deleted advertisement
+    await Favorite.deleteMany({ advertisement: ad._id });
 
     res.status(200).json({
       success: true,

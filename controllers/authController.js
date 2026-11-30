@@ -7,6 +7,7 @@ import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
 import Notification from "../models/Notification.js";
 import AuditLog from "../models/AuditLog.js";
+import Favorite from "../models/Favorite.js";
 import { sendOtpEmail, sendAccountDeletionEmail } from "../config/nodemailer.js";
 import { sendOtpSms } from "../config/sms.js";
 import { uploadToCloudinary } from "../config/cloudinary.js";
@@ -1290,7 +1291,10 @@ export const confirmDeleteAccount = async (req, res) => {
     if (user.phone) identifiers.push(user.phone);
     await Otp.deleteMany({ identifier: { $in: identifiers } });
 
-    // 8. Record audit trail before deleting user document
+    // 8. Cascade Delete: User saved wishlist / favourites
+    await Favorite.deleteMany({ user: userId });
+
+    // 9. Record audit trail before deleting user document
     try {
       await AuditLog.create({
         action: "user_deleted",
