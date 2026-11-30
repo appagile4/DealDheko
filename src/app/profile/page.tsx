@@ -118,20 +118,6 @@ export default function ProfilePage() {
     }
   };
 
-  if (!user) {
-    return (
-      <div className="py-12">
-        <EmptyState
-          icon={<User className="w-8 h-8 text-slate-400" />}
-          title="Please log in to view your profile"
-          description="Log in to manage your active advertisements, see buyer enquiries, and update profile settings."
-          actionText="Log In Now"
-          actionHref="/login"
-        />
-      </div>
-    );
-  }
-
   // Saved items from wishlist (populated backend ads + any fallback)
   const savedAds = React.useMemo(() => {
     const map = new Map<string, any>();
@@ -156,6 +142,20 @@ export default function ProfilePage() {
   const rejectedCount = backendAds.filter((a) => a.status === "rejected").length;
 
   const breadcrumbItems = [{ label: "My Profile" }];
+
+  if (!user) {
+    return (
+      <div className="py-12">
+        <EmptyState
+          icon={<User className="w-8 h-8 text-slate-400" />}
+          title="Please log in to view your profile"
+          description="Log in to manage your active advertisements, see buyer enquiries, and update profile settings."
+          actionText="Log In Now"
+          actionHref="/login"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
