@@ -149,12 +149,28 @@ export default function DeleteAccountPage() {
       });
 
       if (response.data?.success) {
-        // Clear auth state in website
+        // Clear all authentication state, tokens, and storage in website
         logout();
-        setSuccessResult({
-          message: response.data.message || "Your account has been permanently deleted.",
-          details: response.data.details,
-        });
+        try {
+          localStorage.removeItem("dealdoko_token");
+          localStorage.removeItem("deal_dheko_user");
+          localStorage.removeItem("dealdoko_user");
+          localStorage.removeItem("deal_dheko_wishlist");
+          localStorage.removeItem("deal_dheko_saved_products");
+          localStorage.removeItem("deal_dheko_user_ads");
+          sessionStorage.clear();
+        } catch {
+          // ignore
+        }
+
+        alert(
+          response.data.message ||
+            "Your account and all associated data have been permanently deleted."
+        );
+
+        // Route immediately to the home page with full clean state
+        window.location.href = "/";
+        return;
       } else {
         setErrorMessage(response.data?.message || "Account deletion could not be completed.");
       }
