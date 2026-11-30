@@ -17,6 +17,7 @@ export interface MockUser {
   about?: string;
   isPhoneVerified?: boolean;
   isGoogleLinked?: boolean;
+  hasPassword?: boolean;
 }
 
 interface MarketplaceContextType {
@@ -87,6 +88,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         about: reduxUser.about || "",
         isPhoneVerified: reduxUser.isVerified,
         isGoogleLinked: reduxUser.isGoogleLinked || false,
+        hasPassword: (reduxUser as any).hasPassword,
       });
     } else {
       setUser(null);

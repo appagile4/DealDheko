@@ -332,12 +332,26 @@ export default function DeleteAccountPage() {
 
       {/* Error Alert if any */}
       {errorMessage && (
-        <div className="p-4 bg-red-50 border border-red-300 rounded-2xl flex items-start gap-3 text-sm text-red-800 animate-in fade-in duration-150">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <div className="font-bold">Deletion Request Error</div>
-            <div>{errorMessage}</div>
+        <div className="p-4 bg-red-50 border border-red-300 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm text-red-800 animate-in fade-in duration-150">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-bold">Deletion Request Error</div>
+              <div>{errorMessage}</div>
+            </div>
           </div>
+          {!otpSent && (
+            <button
+              type="button"
+              onClick={() => {
+                setOtpSent(true);
+                setErrorMessage(null);
+              }}
+              className="shrink-0 px-3 py-1.5 bg-white border border-red-300 rounded-lg text-xs font-bold text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+            >
+              Enter Code Directly →
+            </button>
+          )}
         </div>
       )}
 
