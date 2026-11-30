@@ -67,7 +67,13 @@ export const sendOtpEmail = async (email, otp, name = "User") => {
     `,
   };
 
-  return await transporter.sendMail(mailOptions);
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    return { success: true, messageId: info?.messageId, response: info?.response };
+  } catch (error) {
+    console.error("[Nodemailer] sendOtpEmail Error:", error);
+    throw error;
+  }
 };
 
 /**
@@ -140,7 +146,13 @@ export const sendAccountDeletionEmail = async (email, otp, name = "User") => {
     `,
   };
 
-  return await transporter.sendMail(mailOptions);
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    return { success: true, messageId: info?.messageId, response: info?.response };
+  } catch (error) {
+    console.error("[Nodemailer] sendAccountDeletionEmail Error:", error);
+    throw error;
+  }
 };
 
 export default transporter;

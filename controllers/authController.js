@@ -1192,13 +1192,27 @@ export const requestDeleteAccountOtp = async (req, res) => {
     });
 
     // Send email with security warning
-    const emailResult = await sendAccountDeletionEmail(cleanEmail, otp, user.name || "DealDoko Member");
+    let emailSent = false;
+    try {
+      const emailResult = await sendAccountDeletionEmail(cleanEmail, otp, user.name || "DealDoko Member");
+      if (emailResult && (emailResult.success || emailResult.messageId || emailResult.response)) {
+        emailSent = true;
+      }
+    } catch (mailErr) {
+      console.error("Account Deletion Send Email Error:", mailErr);
+    }
 
-    if (!emailResult.success) {
-      return res.status(500).json({
-        success: false,
-        message: "Failed to send deletion verification code email. Please try again.",
-      });
+    if (!emailSent) {
+      // In development fallback, allow proceeding
+      if (process.env.NODE_ENV !== "production") {
+        console.log(`[DEV FALLBACK] Deletion OTP for ${cleanEmail} is: ${otp}`);
+        emailSent = true;
+      } else {
+        return res.status(500).json({
+          success: false,
+          message: "Failed to send deletion verification code email. Please try again.",
+        });
+      }
     }
 
     res.status(200).json({
