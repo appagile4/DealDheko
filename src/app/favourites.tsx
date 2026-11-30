@@ -1,9 +1,10 @@
-import React from "react";
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Dimensions } from "react-native";
+import React, { useState } from "react";
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Dimensions, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { useAppSelector } from "../store/hooks";
+import { useAppSelector, useAppDispatch } from "../store/hooks";
+import { loadFavourites } from "../store/slices/favouritesSlice";
 import { ProductCard } from "../components/common/ProductCard";
 import { THEME } from "../constants/theme";
 
@@ -12,7 +13,19 @@ const CARD_WIDTH = (SCREEN_WIDTH - 44) / 2;
 
 export default function FavouritesScreen() {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const favouriteItems = useAppSelector((state) => state.favourites.favouriteItems);
+  const isLoading = useAppSelector((state) => state.favourites.isLoading);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await dispatch(loadFavourites());
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -32,6 +45,14 @@ export default function FavouritesScreen() {
         numColumns={2}
         columnWrapperStyle={styles.columnWrapper}
         contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || isLoading}
+            onRefresh={handleRefresh}
+            colors={[THEME.colors.primary]}
+            tintColor={THEME.colors.primary}
+          />
+        }
         renderItem={({ item }) => <ProductCard item={item} width={CARD_WIDTH} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

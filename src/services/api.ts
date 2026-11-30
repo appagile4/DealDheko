@@ -207,3 +207,13 @@ export const uploadApi = {
       headers: { "Content-Type": "multipart/form-data" },
     }),
 };
+
+export const favoritesApi = {
+  getFavorites: () => apiClient.get("/favorites"),
+  getFavoriteIds: () => apiClient.get("/favorites/ids"),
+  toggleFavorite: (advertisementId: string) =>
+    apiClient.post(`/favorites/toggle/${advertisementId}`),
+  removeFavorite: (advertisementId: string) =>
+    apiClient.delete(`/favorites/${advertisementId}`),
+  clearFavorites: () => apiClient.delete("/favorites"),
+};
