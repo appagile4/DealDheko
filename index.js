@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { connectDB } from "./config/db.js";
 import { initSocket } from "./config/socket.js";
 import { ensureAdminExists } from "./scripts/seedAdmin.js";
+import { initQuickConnectSession } from "./config/sms.js";
 
 // Routes
 import authRoutes from "./routes/authRoutes.js";
@@ -22,6 +23,7 @@ dotenv.config();
 // Connect to MongoDB Atlas & ensure admin existence
 connectDB().then(() => {
   ensureAdminExists();
+  initQuickConnectSession();
 });
 
 const app = express();

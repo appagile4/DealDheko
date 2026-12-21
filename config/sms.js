@@ -196,6 +196,41 @@ const getValidQuickConnectAccessToken = async () => {
   return loginQuickConnect();
 };
 
+let refreshIntervalStarted = false;
+
+/**
+ * Proactively initialize QuickConnect Bearer session on server startup
+ * and keep it refreshed in the background before expiry.
+ */
+export const initQuickConnectSession = async () => {
+  if (!process.env.QUICKCONNECT_API_TOKEN) return;
+
+  try {
+    await getValidQuickConnectAccessToken();
+    console.log("✅ QuickConnect SMS session initialized & ready.");
+  } catch (err) {
+    console.warn("⚠️ QuickConnect startup session init skipped:", err.message);
+  }
+
+  if (!refreshIntervalStarted) {
+    refreshIntervalStarted = true;
+    const timer = setInterval(async () => {
+      try {
+        const stored = await loadStoredTokens();
+        if (
+          stored.expiresAt &&
+          stored.expiresAt.getTime() - Date.now() < 10 * 60 * 1000
+        ) {
+          await refreshQuickConnectToken();
+        }
+      } catch (err) {
+        console.warn("QuickConnect background refresh check:", err.message);
+      }
+    }, 30 * 60 * 1000);
+    if (typeof timer.unref === "function") timer.unref();
+  }
+};
+
 /**
  * Step 3: Send SMS via QuickConnect v3 Core Engine (with auto token refresh on 401)
  */
