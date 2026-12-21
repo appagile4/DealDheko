@@ -332,7 +332,7 @@ export const sendOtpSms = async (phone, otp) => {
               mobile: normalizeNepalMobile(cleanPhone),
               postData: {
                 otp: String(otp),
-                expiry: process.env.QUICKCONNECT_OTP_EXPIRY_TEXT || "5 minutes",
+                minutes: process.env.QUICKCONNECT_OTP_EXPIRY_TEXT || "5 minutes",
               },
             },
           ],
