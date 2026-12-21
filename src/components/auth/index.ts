@@ -6,3 +6,4 @@ export { EmailOTPVerification } from "./EmailOTPVerification";
 export { EmailPasswordForm } from "./EmailPasswordForm";
 export { PhoneAuthForm } from "./PhoneAuthForm";
 export { PhoneOTPVerification } from "./PhoneOTPVerification";
+export { LoginSplitLayout } from "./LoginSplitLayout";

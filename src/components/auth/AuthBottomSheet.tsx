@@ -8,12 +8,16 @@ interface AuthBottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
   children: React.ReactNode;
+  maxWidthClass?: string;
+  noPadding?: boolean;
 }
 
 export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
   isOpen,
   onClose,
   children,
+  maxWidthClass = "sm:max-w-md",
+  noPadding = false,
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +46,7 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center items-center sm:p-4">
           {/* Dark transparent backdrop with blur */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -68,7 +72,7 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
             }}
             role="dialog"
             aria-modal="true"
-            className="relative w-full sm:max-w-md bg-white rounded-t-[32px] sm:rounded-3xl shadow-2xl border-t border-slate-100 sm:border border-slate-200/80 z-10 max-h-[92vh] flex flex-col overflow-hidden sm:mb-6"
+            className={`relative w-full ${maxWidthClass} bg-white rounded-t-[28px] sm:rounded-lg shadow-2xl border-t border-slate-100 sm:border border-slate-200/80 z-10 max-h-[92vh] flex flex-col overflow-hidden`}
           >
             {/* Grab handle for touch/mobile affordance */}
             <div className="flex justify-center pt-3 pb-1 sm:hidden">
@@ -88,7 +92,13 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
             </div>
 
             {/* Content area with internal scrolling if viewport is constrained */}
-            <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-7">
+            <div
+              className={
+                noPadding
+                  ? "flex-1 overflow-y-auto"
+                  : "flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-7"
+              }
+            >
               {children}
             </div>
           </motion.div>
