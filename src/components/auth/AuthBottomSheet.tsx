@@ -10,6 +10,8 @@ interface AuthBottomSheetProps {
   children: React.ReactNode;
   maxWidthClass?: string;
   noPadding?: boolean;
+  /** When false, the user cannot close the sheet (login is required). */
+  dismissible?: boolean;
 }
 
 export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
@@ -18,6 +20,7 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
   children,
   maxWidthClass = "sm:max-w-md",
   noPadding = false,
+  dismissible = true,
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -35,13 +38,13 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
   // 2. Escape key support
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
+      if (e.key === "Escape" && isOpen && dismissible) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, dismissible]);
 
   return (
     <AnimatePresence>
@@ -53,7 +56,7 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25, ease: "easeInOut" }}
-            onClick={onClose}
+            onClick={dismissible ? onClose : undefined}
             aria-hidden="true"
             className="fixed inset-0 bg-slate-950/65 backdrop-blur-md transition-opacity"
           />
@@ -80,16 +83,18 @@ export const AuthBottomSheet: React.FC<AuthBottomSheetProps> = ({
             </div>
 
             {/* Header close button */}
-            <div className="absolute top-4 right-4 z-20">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close authentication modal"
-                className="p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-[#0047BA]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            {dismissible && (
+              <div className="absolute top-4 right-4 z-20">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close authentication modal"
+                  className="p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-[#0047BA]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            )}
 
             {/* Content area with internal scrolling if viewport is constrained */}
             <div

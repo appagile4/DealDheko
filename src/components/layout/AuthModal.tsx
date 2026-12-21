@@ -18,7 +18,7 @@ import { CheckCircle2 } from "lucide-react";
 
 export type AuthModalView = "phone-input" | "phone-otp" | "success";
 
-export function AuthModal() {
+export function AuthModal({ required = false }: { required?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { isAuthModalOpen, closeAuthModal } = useMarketplace();
@@ -27,6 +27,7 @@ export function AuthModal() {
 
   const [view, setView] = useState<AuthModalView>("phone-input");
   const [targetPhone, setTargetPhone] = useState("");
+  const isOpen = required || isAuthModalOpen;
 
   // Close handler: redirects to home if currently on /login or /register page
   const handleClose = () => {
@@ -38,7 +39,7 @@ export function AuthModal() {
 
   // Reset to initial phone-input view when modal closes or is reopened
   useEffect(() => {
-    if (!isAuthModalOpen) {
+    if (!isOpen) {
       const timer = setTimeout(() => {
         setView("phone-input");
         setTargetPhone("");
@@ -47,20 +48,21 @@ export function AuthModal() {
       }, 300);
       return () => clearTimeout(timer);
     }
-  }, [isAuthModalOpen, dispatch]);
+  }, [isOpen, dispatch]);
 
   const handleAuthSuccess = () => {
     setView("success");
     const timer = setTimeout(() => {
+      // Stay on the page the user was trying to reach
       closeAuthModal();
-      router.push("/profile");
     }, 1000);
     return () => clearTimeout(timer);
   };
 
   return (
     <AuthBottomSheet
-      isOpen={isAuthModalOpen}
+      isOpen={isOpen}
+      dismissible={!required}
       onClose={handleClose}
       maxWidthClass="sm:max-w-[760px]"
       noPadding
