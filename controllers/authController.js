@@ -21,6 +21,52 @@ const generateToken = (userId) => {
   return jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 };
 
+const PHONE_REGEX = /^\+[1-9]\d{7,14}$/;
+
+// "+977 98-0000 0000" -> "+9779800000000". A bare country code means no number.
+const normalizePhone = (phone) => {
+  const clean = (phone || "").toString().replace(/[\s-]/g, "");
+  return clean === "+977" || clean === "+91" ? "" : clean;
+};
+
+// Older profile saves stored "+977 98XXXXXXXX" (with a space), so match both forms
+const phoneVariants = (cleanPhone) => [
+  cleanPhone,
+  cleanPhone.replace(/^(\+977|\+91)(?=\d)/, "$1 "),
+];
+
+const findUserByPhone = async (cleanPhone, filter = {}) =>
+  (await User.findOne({ ...filter, phone: cleanPhone })) ||
+  (await User.findOne({ ...filter, phone: phoneVariants(cleanPhone)[1] }));
+
+/**
+ * Check a phone OTP of one type. Returns null when valid (and consumes it),
+ * otherwise { status, body } describing the failure.
+ */
+const consumePhoneOtp = async (cleanPhone, otp, type) => {
+  const otpDoc = await Otp.findOne({ identifier: cleanPhone, type }).sort({ createdAt: -1 });
+  const fail = (status, message, extra = {}) => ({ status, body: { success: false, message, ...extra } });
+
+  if (!otpDoc) {
+    return fail(400, "No active verification code found or it has expired. Please request a new code.", { isExpired: true });
+  }
+  if (otpDoc.isExpired()) {
+    await Otp.deleteMany({ identifier: cleanPhone, type });
+    return fail(400, "The verification code has expired. Please request a new code.", { isExpired: true });
+  }
+  if (otpDoc.attempts >= 5) {
+    await Otp.deleteMany({ identifier: cleanPhone, type });
+    return fail(429, "Too many failed attempts. Please request a fresh verification code.");
+  }
+  if (!otpDoc.verifyCandidate(otp.toString().trim())) {
+    otpDoc.attempts += 1;
+    await otpDoc.save();
+    return fail(400, "Invalid verification code. Please check your SMS and try again.");
+  }
+  await Otp.deleteMany({ identifier: cleanPhone, type });
+  return null;
+};
+
 // Set JWT Cookie & JSON Response
 const sendTokenResponse = (user, statusCode, res, message = "Success") => {
   const token = generateToken(user._id);
@@ -426,7 +472,7 @@ export const verifyEmailOtp = async (req, res) => {
  */
 export const setEmailPassword = async (req, res) => {
   try {
-    const { registrationToken, email, password, name, phone, city } = req.body;
+    const { registrationToken, email, password, name, city } = req.body;
 
     if (!registrationToken || !email || !password) {
       return res.status(400).json({
@@ -476,7 +522,6 @@ export const setEmailPassword = async (req, res) => {
       name: name?.trim() || cleanEmail.split("@")[0],
       email: cleanEmail,
       password,
-      ...(phone?.trim() ? { phone: phone.trim() } : {}),
       city: city || "Kathmandu",
       isVerified: true,
       authProvider: "email_otp",
@@ -541,7 +586,7 @@ export const sendPhoneOtp = async (req, res) => {
     }
 
     // Check account existence
-    const existingUser = await User.findOne({ phone: cleanPhone });
+    const existingUser = await findUserByPhone(cleanPhone);
     const exists = Boolean(existingUser);
 
     // Generate random 6-digit OTP
@@ -600,58 +645,18 @@ export const verifyPhoneOtp = async (req, res) => {
     }
 
     const cleanPhone = phone.toString().replace(/[\s-]/g, "").trim();
-    const cleanOtp = otp.toString().trim();
 
-    // Find latest OTP for this phone
-    const otpDoc = await Otp.findOne({ identifier: cleanPhone }).sort({ createdAt: -1 });
-
-    if (!otpDoc) {
-      return res.status(400).json({
-        success: false,
-        isExpired: true,
-        message: "No active verification code found or it has expired. Please request a new code.",
-      });
-    }
-
-    // Expiration check
-    if (otpDoc.isExpired() || Date.now() > new Date(otpDoc.expiresAt).getTime()) {
-      await Otp.deleteMany({ identifier: cleanPhone });
-      return res.status(400).json({
-        success: false,
-        isExpired: true,
-        message: "The verification code has expired. Please request a new code.",
-      });
-    }
-
-    // Attempt rate limit
-    if (otpDoc.attempts >= 5) {
-      await Otp.deleteMany({ identifier: cleanPhone });
-      return res.status(429).json({
-        success: false,
-        message: "Too many failed attempts. Please request a fresh verification code.",
-      });
-    }
-
-    // Validate OTP match
-    if (!otpDoc.verifyCandidate(cleanOtp)) {
-      otpDoc.attempts += 1;
-      await otpDoc.save();
-      return res.status(400).json({
-        success: false,
-        message: "Invalid verification code. Please check your SMS and try again.",
-      });
-    }
-
-    // Single-use guarantee: Invalidate immediately upon verification
-    await Otp.deleteMany({ identifier: cleanPhone });
+    const otpError = await consumePhoneOtp(cleanPhone, otp, "phone_auth");
+    if (otpError) return res.status(otpError.status).json(otpError.body);
 
     // Check account existence
-    let user = await User.findOne({ phone: cleanPhone });
+    let user = await findUserByPhone(cleanPhone);
 
     if (user) {
       // Existing account: Login automatically
-      if (!user.isVerified) {
+      if (!user.isVerified || user.phone !== cleanPhone) {
         user.isVerified = true;
+        user.phone = cleanPhone;
         await user.save();
       }
       return sendTokenResponse(
@@ -698,7 +703,7 @@ export const verifyPhoneOtp = async (req, res) => {
  */
 export const signup = async (req, res) => {
   try {
-    const { name, email, password, phone, city } = req.body;
+    const { name, email, password, city } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -728,11 +733,6 @@ export const signup = async (req, res) => {
     if (existingUser && !existingUser.isVerified) {
       existingUser.name = name;
       existingUser.password = password;
-      if (phone?.trim()) {
-        existingUser.phone = phone.trim();
-      } else {
-        existingUser.phone = undefined;
-      }
       if (city) existingUser.city = city;
       await existingUser.save();
     } else {
@@ -740,7 +740,6 @@ export const signup = async (req, res) => {
         name,
         email: cleanEmail,
         password,
-        ...(phone?.trim() ? { phone: phone.trim() } : {}),
         city: city || "Kathmandu",
         isVerified: false,
         authProvider: "local",
@@ -1102,7 +1101,7 @@ export const updatePassword = async (req, res) => {
  */
 export const updateProfile = async (req, res) => {
   try {
-    const { name, about, phone, city, avatar, isGoogleLinked } = req.body;
+    const { name, about, phone, phoneOtp, city, avatar, isGoogleLinked } = req.body;
 
     const user = await User.findById(req.user.id);
     if (!user) {
@@ -1122,22 +1121,25 @@ export const updateProfile = async (req, res) => {
     if (name) user.name = name.trim();
     if (about !== undefined) user.about = about.trim();
     if (phone !== undefined) {
-      const cleanPhone = phone ? phone.trim() : "";
-      if (cleanPhone) {
-        const existingPhoneUser = await User.findOne({
-          phone: cleanPhone,
-          _id: { $ne: user._id },
-        });
-        if (existingPhoneUser) {
-          return res.status(400).json({
-            success: false,
-            message: "This phone number is already registered to another account.",
-          });
+      const cleanPhone = normalizePhone(phone);
+      const changed = cleanPhone !== normalizePhone(user.phone);
+      const reject = (message, extra = {}) => res.status(400).json({ success: false, message, ...extra });
+
+      if (changed && cleanPhone) {
+        if (!PHONE_REGEX.test(cleanPhone)) return reject("Please enter a valid phone number.");
+        if (await findUserByPhone(cleanPhone, { _id: { $ne: user._id } })) {
+          return reject("This phone number is already registered to another account.");
         }
-        user.phone = cleanPhone;
-      } else {
-        user.phone = undefined;
+        if (!phoneOtp) {
+          return reject("Please verify the new phone number with the SMS code.", { requiresPhoneOtp: true });
+        }
+        const otpError = await consumePhoneOtp(cleanPhone, phoneOtp, "phone_auth");
+        if (otpError) return res.status(otpError.status).json(otpError.body);
       }
+      if (changed && !cleanPhone && !user.email) {
+        return reject("You log in with this phone number, so it cannot be removed.");
+      }
+      user.phone = cleanPhone || undefined;
     }
     if (city) user.city = city.trim();
     if (avatar) user.avatar = avatar;
@@ -1220,11 +1222,36 @@ export const requestDeleteAccountOtp = async (req, res) => {
     const rawEmail = req.body?.email || req.user?.email || "";
     const cleanEmail = rawEmail.trim().toLowerCase();
 
-    if (!cleanEmail) {
+    const cleanPhone = cleanEmail ? "" : normalizePhone(req.body?.phone);
+    if (!cleanEmail && !PHONE_REGEX.test(cleanPhone)) {
       return res.status(400).json({
         success: false,
-        message: "Registered email address is required.",
+        message: "Registered email address or phone number is required.",
       });
+    }
+
+    if (cleanPhone) {
+      if (!(await findUserByPhone(cleanPhone))) {
+        return res.status(404).json({ success: false, message: "No DealDoko account found with this phone number." });
+      }
+      const recent = await Otp.findOne({
+        identifier: cleanPhone,
+        createdAt: { $gt: new Date(Date.now() - 60 * 1000) },
+      });
+      if (recent) {
+        return res.status(429).json({ success: false, message: "Please wait 60 seconds before requesting another verification code." });
+      }
+      const otp = Math.floor(100000 + Math.random() * 900000).toString();
+      await Otp.deleteMany({ identifier: cleanPhone, type: "account_deletion" });
+      await Otp.create({
+        identifier: cleanPhone,
+        phone: cleanPhone,
+        otp: Otp.hashOtp(otp),
+        type: "account_deletion",
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      });
+      await sendOtpSms(cleanPhone, otp);
+      return res.status(200).json({ success: true, message: "A verification code has been sent via SMS." });
     }
 
     // Verify that the user actually exists in database
@@ -1329,10 +1356,11 @@ export const confirmDeleteAccount = async (req, res) => {
     const reason = (req.body?.reason || "Not specified").trim();
     const reasonDetails = (req.body?.reasonDetails || "").trim();
 
-    if (!cleanEmail) {
+    const cleanPhone = cleanEmail ? "" : normalizePhone(req.body?.phone);
+    if (!cleanEmail && !PHONE_REGEX.test(cleanPhone)) {
       return res.status(400).json({
         success: false,
-        message: "Registered email address is required.",
+        message: "Registered email address or phone number is required.",
       });
     }
 
@@ -1344,7 +1372,9 @@ export const confirmDeleteAccount = async (req, res) => {
     }
 
     // 1. Locate User
-    const user = await User.findOne({ email: cleanEmail });
+    const user = cleanEmail
+      ? await User.findOne({ email: cleanEmail })
+      : await findUserByPhone(cleanPhone);
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -1353,18 +1383,23 @@ export const confirmDeleteAccount = async (req, res) => {
     }
 
     // 2. Validate OTP
-    const otpDoc = await Otp.findOne({
-      identifier: cleanEmail,
-      otp: cleanOtp,
-      type: "account_deletion",
-      expiresAt: { $gt: new Date() },
-    }).sort({ createdAt: -1 });
+    if (cleanPhone) {
+      const otpError = await consumePhoneOtp(cleanPhone, cleanOtp, "account_deletion");
+      if (otpError) return res.status(otpError.status).json(otpError.body);
+    } else {
+      const otpDoc = await Otp.findOne({
+        identifier: cleanEmail,
+        otp: cleanOtp,
+        type: "account_deletion",
+        expiresAt: { $gt: new Date() },
+      }).sort({ createdAt: -1 });
 
-    if (!otpDoc) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid or expired verification code. Please request a new one.",
-      });
+      if (!otpDoc) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid or expired verification code. Please request a new one.",
+        });
+      }
     }
 
     const userId = user._id;
@@ -1407,8 +1442,8 @@ export const confirmDeleteAccount = async (req, res) => {
     await Favorite.deleteMany({ user: userId });
 
     // 7. Cascade Delete: All OTP records associated with user's email or phone
-    const identifiers = [cleanEmail];
-    if (user.phone) identifiers.push(user.phone);
+    const identifiers = [user.email, cleanEmail].filter(Boolean);
+    if (user.phone) identifiers.push(...phoneVariants(normalizePhone(user.phone)));
     await Otp.deleteMany({ identifier: { $in: identifiers } });
 
     // 8. Record audit trail before deleting user document

@@ -7,6 +7,9 @@ dotenv.config();
 const QUICKCONNECT_LOGIN_URL = "https://app.quickconnect.biz/api/api/v1/login";
 const QUICKCONNECT_REFRESH_URL = "https://app.quickconnect.biz/api/api/v1/refresh-token";
 const QUICKCONNECT_MESSAGING_URL = "https://api.quickconnect.biz/v3/messaging";
+const NESTSMS_SEND_URL = "https://auth.nestsms.com/api/v1/sms/send";
+
+let otpDispatchTurn = 0;
 
 // In-memory token cache (synced with MongoDB when connected)
 let tokenCache = {
@@ -309,8 +312,70 @@ export const sendMarketingSms = async (message, recipients) => {
 };
 
 /**
- * Rule B: Authentication Template Messages (Auth, OTP, 2FA)
- * Sends OTP via QuickConnect v3 if configured, otherwise logs to dev console.
+ * Send OTP via QuickConnect v3 (Rule B: Authentication Template)
+ */
+const sendQuickConnectOtp = async (cleanPhone, otp) => {
+  const templateId = process.env.QUICKCONNECT_OTP_TEMPLATE_ID?.trim();
+  const data = await dispatchQuickConnectV3({
+    template_id: templateId,
+    recipients: [
+      {
+        mobile: normalizeNepalMobile(cleanPhone),
+        postData: {
+          otp: String(otp),
+          minutes: process.env.QUICKCONNECT_OTP_EXPIRY_TEXT || "5 minutes",
+        },
+      },
+    ],
+  });
+  console.log("QuickConnect v3 OTP SMS Response:", data);
+  return { success: true, provider: "quickconnect", data };
+};
+
+/**
+ * Send OTP via NestSMS v1 (Verified OTP Template)
+ */
+const sendNestSmsOtp = async (cleanPhone, otp) => {
+  const apiKey = process.env.NESTSMS_API_KEY?.trim();
+  const templateId = process.env.NESTSMS_OTP_TEMPLATE_ID?.trim();
+  const senderId = process.env.NESTSMS_SENDER_ID?.trim();
+
+  const payload = {
+    to: normalizeNepalMobile(cleanPhone),
+    template_id: templateId,
+    message_type: "otp",
+    variables: {
+      companyName: process.env.NESTSMS_COMPANY_NAME || "DealDoko",
+      otp: String(otp),
+      expiry: process.env.NESTSMS_OTP_EXPIRY_MINUTES || "5",
+    },
+    ...(senderId ? { sender_id: senderId } : {}),
+  };
+
+  const res = await fetch(NESTSMS_SEND_URL, {
+    method: "POST",
+    headers: {
+      "X-API-Key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.success === false) {
+    const codePrefix = data?.code ? `[${data.code}] ` : "";
+    throw new Error(
+      `${codePrefix}${data?.error || data?.message || `NestSMS failed (HTTP ${res.status})`}`
+    );
+  }
+
+  console.log("NestSMS OTP Response:", data);
+  return { success: true, provider: "nestsms", data };
+};
+
+/**
+ * Send OTP SMS with round-robin alternation (QuickConnect <-> NestSMS)
+ * and automatic failover if a provider fails.
  */
 export const sendOtpSms = async (phone, otp) => {
   const cleanPhone = phone.trim();
@@ -319,40 +384,41 @@ export const sendOtpSms = async (phone, otp) => {
   console.log(`\n======================================================`);
   console.log(`📱 [DealDoko SMS Gateway] OUTBOUND SMS DISPATCH`);
   console.log(`Recipient Phone : ${cleanPhone}`);
-  console.log(`Verification OTP: ${otp}`);
-  console.log(`Message Body    : ${message}`);
+  // Never write real codes to production logs: anyone reading them could log in
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`Verification OTP: ${otp}`);
+    console.log(`Message Body    : ${message}`);
+  }
   console.log(`======================================================\n`);
 
-  // QuickConnect SMS API v3.0 (Rule B: Authentication Template)
-  if (hasQuickConnectCredentials()) {
-    const templateId = process.env.QUICKCONNECT_OTP_TEMPLATE_ID?.trim();
-    if (!templateId) {
-      console.error(
-        "QuickConnect Error: QUICKCONNECT_OTP_TEMPLATE_ID is required for Rule B Auth/OTP messages."
-      );
-    } else {
+  const activeProviders = [];
+  if (hasQuickConnectCredentials() && process.env.QUICKCONNECT_OTP_TEMPLATE_ID?.trim()) {
+    activeProviders.push({ name: "quickconnect", send: sendQuickConnectOtp });
+  } else if (hasQuickConnectCredentials() && !process.env.QUICKCONNECT_OTP_TEMPLATE_ID?.trim()) {
+    console.error(
+      "QuickConnect Error: QUICKCONNECT_OTP_TEMPLATE_ID is required for Rule B Auth/OTP messages."
+    );
+  }
+
+  if (process.env.NESTSMS_API_KEY?.trim() && process.env.NESTSMS_OTP_TEMPLATE_ID?.trim()) {
+    activeProviders.push({ name: "nestsms", send: sendNestSmsOtp });
+  }
+
+  if (activeProviders.length > 0) {
+    const startIndex = otpDispatchTurn % activeProviders.length;
+    otpDispatchTurn = (otpDispatchTurn + 1) % Number.MAX_SAFE_INTEGER;
+
+    for (let i = 0; i < activeProviders.length; i++) {
+      const provider = activeProviders[(startIndex + i) % activeProviders.length];
       try {
-        const data = await dispatchQuickConnectV3({
-          template_id: templateId,
-          recipients: [
-            {
-              mobile: normalizeNepalMobile(cleanPhone),
-              postData: {
-                otp: String(otp),
-                minutes: process.env.QUICKCONNECT_OTP_EXPIRY_TEXT || "5 minutes",
-              },
-            },
-          ],
-        });
-        console.log("QuickConnect v3 OTP SMS Response:", data);
-        return { success: true, provider: "quickconnect", data };
+        return await provider.send(cleanPhone, otp);
       } catch (err) {
-        console.error("QuickConnect SMS Error:", err.message);
+        console.error(`${provider.name} SMS Error:`, err.message);
       }
     }
   }
 
-  // Fallback dev mode (Logs to console when QuickConnect is not yet configured)
+  // Fallback dev mode (Logs to console when no SMS provider succeeds/is configured)
   return { success: true, provider: "dev_console", phone: cleanPhone };
 };
 
