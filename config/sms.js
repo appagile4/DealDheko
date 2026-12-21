@@ -198,12 +198,18 @@ const getValidQuickConnectAccessToken = async () => {
 
 let refreshIntervalStarted = false;
 
+const hasQuickConnectCredentials = () =>
+  Boolean(
+    process.env.QUICKCONNECT_API_TOKEN?.trim() ||
+      (process.env.QUICKCONNECT_MOBILE?.trim() && process.env.QUICKCONNECT_PASSWORD)
+  );
+
 /**
  * Proactively initialize QuickConnect Bearer session on server startup
  * and keep it refreshed in the background before expiry.
  */
 export const initQuickConnectSession = async () => {
-  if (!process.env.QUICKCONNECT_API_TOKEN) return;
+  if (!hasQuickConnectCredentials()) return;
 
   try {
     await getValidQuickConnectAccessToken();
@@ -235,10 +241,7 @@ export const initQuickConnectSession = async () => {
  * Step 3: Send SMS via QuickConnect v3 Core Engine (with auto token refresh on 401)
  */
 const dispatchQuickConnectV3 = async (payload) => {
-  const apiToken = process.env.QUICKCONNECT_API_TOKEN;
-  if (!apiToken) {
-    throw new Error("QUICKCONNECT_API_TOKEN is not configured.");
-  }
+  const apiToken = process.env.QUICKCONNECT_API_TOKEN?.trim();
 
   // Sender Code Short-Code Rule: only include sender_code if explicitly configured
   const finalPayload = { ...payload };
@@ -249,13 +252,17 @@ const dispatchQuickConnectV3 = async (payload) => {
   }
 
   const sendWithToken = async (bearerToken) => {
+    const headers = {
+      Authorization: `Bearer ${bearerToken}`,
+      "Content-Type": "application/json",
+    };
+    if (apiToken) {
+      headers["Api-Token"] = apiToken;
+    }
+
     const res = await fetch(QUICKCONNECT_MESSAGING_URL, {
       method: "POST",
-      headers: {
-        "Api-Token": apiToken,
-        Authorization: `Bearer ${bearerToken}`,
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify(finalPayload),
     });
     const data = await res.json().catch(() => ({}));
@@ -317,7 +324,7 @@ export const sendOtpSms = async (phone, otp) => {
   console.log(`======================================================\n`);
 
   // QuickConnect SMS API v3.0 (Rule B: Authentication Template)
-  if (process.env.QUICKCONNECT_API_TOKEN) {
+  if (hasQuickConnectCredentials()) {
     const templateId = process.env.QUICKCONNECT_OTP_TEMPLATE_ID?.trim();
     if (!templateId) {
       console.error(
