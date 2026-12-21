@@ -41,8 +41,14 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== "undefined") {
-        localStorage.removeItem("dealdoko_token");
-        localStorage.removeItem("deal_dheko_user");
+        const sent = error.config?.headers?.Authorization;
+        const token = localStorage.getItem("dealdoko_token");
+        // Ignore failed login attempts and late replies from an older session
+        if (sent && sent === `Bearer ${token}`) {
+          localStorage.removeItem("dealdoko_token");
+          localStorage.removeItem("deal_dheko_user");
+          window.dispatchEvent(new Event("auth:expired"));
+        }
       }
     }
     return Promise.reject(error);

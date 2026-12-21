@@ -343,6 +343,7 @@ export const updateUserProfile = createAsyncThunk(
       name?: string;
       about?: string;
       phone?: string;
+      phoneOtp?: string;
       city?: string;
       avatar?: string;
       isGoogleLinked?: boolean;
@@ -401,6 +402,12 @@ export const authSlice = createSlice({
       state.otpExpiresIn = 60;
       state.isOtpExpired = false;
       state.error = null;
+    },
+    sessionExpired: (state) => {
+      disconnectSocket();
+      state.user = null;
+      state.token = null;
+      state.isAuthenticated = false;
     },
     setOtpPendingPhone: (state, action: PayloadAction<string>) => {
       state.isOtpPending = true;
@@ -761,6 +768,7 @@ export const {
   clearAuthSuccess,
   setOtpPendingEmail,
   setOtpPendingPhone,
+  sessionExpired,
   clearOtpPending,
   decrementTimer,
   resetOtpTimer,

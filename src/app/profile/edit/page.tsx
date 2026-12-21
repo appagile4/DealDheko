@@ -7,6 +7,8 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import { Button } from "@/components/common/Button";
 import { api } from "@/lib/api";
+import { useAppDispatch } from "@/store";
+import { updateUserProfile } from "@/store/slices/authSlice";
 import {
   Lightbulb,
   ChevronRight,
@@ -37,6 +39,7 @@ const PRESET_AVATARS = [
 
 export default function EditProfilePage() {
   const { user, updateUser, uploadAvatar, isUploadingAvatar } = useMarketplace();
+  const dispatch = useAppDispatch();
 
   // Active navigation tab on the left sidebar
   const [activeTab, setActiveTab] = useState<"edit-profile" | "profile-picture" | "password">("edit-profile");
@@ -59,6 +62,11 @@ export default function EditProfilePage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [codeSentTo, setCodeSentTo] = useState("");
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [isSendingCode, setIsSendingCode] = useState(false);
 
   // Password management states
   const [currentPassword, setCurrentPassword] = useState("");
@@ -179,25 +187,57 @@ export default function EditProfilePage() {
     }
   }, [user]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const digits = phoneNumber.replace(/\D/g, "");
+  const fullPhone = digits ? `${phoneCode}${digits}` : "";
+  const savedPhone = (user?.phone || "").replace(/[\s-]/g, "");
+  const isPhoneChanged = fullPhone !== "" && fullPhone !== savedPhone;
+
+  // A new number must be confirmed with a code sent to it
+  const handleSendPhoneCode = async () => {
+    setSaveError(null);
+    setIsSendingCode(true);
+    try {
+      await api.post("/auth/phone/send-otp", { phone: fullPhone });
+      setCodeSentTo(fullPhone);
+      setPhoneOtp("");
+    } catch (err: any) {
+      setSaveError(err.response?.data?.message || "Failed to send SMS code.");
+    } finally {
+      setIsSendingCode(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
+    setSaveSuccess(false);
+
+    if (isPhoneChanged && (codeSentTo !== fullPhone || phoneOtp.length !== 6)) {
+      setSaveError("Verify your new number: send the SMS code and enter it, then save.");
+      return;
+    }
+
     setIsSaving(true);
-
-    const fullPhone = `${phoneCode} ${phoneNumber.trim()}`;
-
-    setTimeout(() => {
-      updateUser({
-        name: name.trim(),
-        about: about.trim(),
-        phone: fullPhone,
-        avatar,
-        isGoogleLinked,
-      });
-
-      setIsSaving(false);
+    try {
+      await dispatch(
+        updateUserProfile({
+          name: name.trim(),
+          about: about.trim(),
+          phone: fullPhone,
+          phoneOtp: isPhoneChanged ? phoneOtp : undefined,
+          avatar,
+          isGoogleLinked,
+        })
+      ).unwrap();
+      setCodeSentTo("");
+      setPhoneOtp("");
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
-    }, 400);
+    } catch (message) {
+      setSaveError(String(message));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDiscard = () => {
@@ -244,6 +284,12 @@ export default function EditProfilePage() {
   return (
     <div className="space-y-6 pb-16">
       <Breadcrumb items={breadcrumbItems} />
+
+            {saveError && (
+        <div role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-medium text-red-700">
+          {saveError}
+        </div>
+      )}
 
       {/* Success Banner */}
       {saveSuccess && (
@@ -436,7 +482,6 @@ export default function EditProfilePage() {
                         onChange={(e) => setPhoneNumber(e.target.value)}
                         placeholder="Phone Number"
                         className="flex-1 px-3 py-2.5 text-sm text-slate-900 outline-none"
-                        required
                       />
 
                       <div className="pr-3 text-slate-400">
@@ -445,11 +490,36 @@ export default function EditProfilePage() {
                     </div>
 
                     {/* Verification Status */}
-                    <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>Yay! Your number is verified.</span>
-                    </div>
+                    {isPhoneChanged ? (
+                      <button
+                        type="button"
+                        onClick={handleSendPhoneCode}
+                        disabled={isSendingCode}
+                        className="text-xs font-bold text-[#0047BA] hover:underline disabled:opacity-50 cursor-pointer"
+                      >
+                        {isSendingCode
+                          ? "Sending..."
+                          : codeSentTo === fullPhone ? "Resend SMS code" : "Send SMS code"}
+                      </button>
+                    ) : fullPhone ? (
+                      <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span>Yay! Your number is verified.</span>
+                      </div>
+                    ) : null}
                   </div>
+                  {isPhoneChanged && codeSentTo === fullPhone && (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={phoneOtp}
+                      onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, ""))}
+                      placeholder="6-digit SMS code"
+                      className="w-full max-w-md px-3 py-2.5 text-sm rounded-lg border border-slate-300 outline-none focus:border-[#0047BA]"
+                    />
+                  )}
                 </div>
 
                 {/* Email Field - Read Only / Locked */}

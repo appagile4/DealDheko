@@ -39,6 +39,7 @@ export default function DeleteAccountPage() {
   const { user, logout } = useMarketplace();
 
   // Form State
+  // Holds an email address, or a phone number for phone-only accounts
   const [email, setEmail] = useState("");
   const [reason, setReason] = useState("");
   const [reasonDetails, setReasonDetails] = useState("");
@@ -58,8 +59,9 @@ export default function DeleteAccountPage() {
 
   // Auto-populate email if user is logged in
   useEffect(() => {
-    if (user?.email && !email) {
-      setEmail(user.email);
+    const known = user?.email || user?.phone;
+    if (known && !email) {
+      setEmail(known);
     }
   }, [user, email]);
 
@@ -72,14 +74,21 @@ export default function DeleteAccountPage() {
     return () => clearInterval(timer);
   }, [otpCooldown]);
 
+  // A 10-digit number without a country code is treated as a Nepal number
+  const accountId = () => {
+    const value = email.trim();
+    if (value.includes("@")) return { email: value.toLowerCase() };
+    const digits = value.replace(/[^\d+]/g, "");
+    return { phone: digits.startsWith("+") ? digits : `+977${digits}` };
+  };
+
   // Request 6-digit OTP
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMessage("Please enter your registered email address.");
+    if (!email.trim()) {
+      setErrorMessage("Please enter your registered email or phone number.");
       return;
     }
 
@@ -90,9 +99,7 @@ export default function DeleteAccountPage() {
 
     setIsSendingOtp(true);
     try {
-      const response = await api.post("/auth/delete-account/send-otp", {
-        email: cleanEmail,
-      });
+      const response = await api.post("/auth/delete-account/send-otp", accountId());
 
       if (response.data?.success) {
         setOtpSent(true);
@@ -104,7 +111,7 @@ export default function DeleteAccountPage() {
       const message =
         err.response?.data?.message ||
         err.message ||
-        "Could not send verification code. Please make sure the email is registered.";
+        "Could not send verification code. Please make sure the account exists.";
       setErrorMessage(message);
     } finally {
       setIsSendingOtp(false);
@@ -116,16 +123,15 @@ export default function DeleteAccountPage() {
     e.preventDefault();
     setErrorMessage(null);
 
-    const cleanEmail = email.trim().toLowerCase();
     const cleanOtp = otp.trim();
 
-    if (!cleanEmail) {
-      setErrorMessage("Email address is required.");
+    if (!email.trim()) {
+      setErrorMessage("Email or phone number is required.");
       return;
     }
 
     if (!cleanOtp || cleanOtp.length !== 6) {
-      setErrorMessage("Please enter the 6-digit verification code sent to your email.");
+      setErrorMessage("Please enter the 6-digit verification code we sent you.");
       return;
     }
 
@@ -142,7 +148,7 @@ export default function DeleteAccountPage() {
     setIsDeleting(true);
     try {
       const response = await api.post("/auth/delete-account/confirm", {
-        email: cleanEmail,
+        ...accountId(),
         otp: cleanOtp,
         reason,
         reasonDetails,
@@ -417,25 +423,25 @@ export default function DeleteAccountPage() {
               2
             </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              Verify Account Ownership via Email OTP <span className="text-rose-600">*</span>
+              Verify Account Ownership via OTP <span className="text-rose-600">*</span>
             </h3>
           </div>
           <p className="text-xs text-slate-500 pl-8">
-            To prevent unauthorized account deletion, we require a 6-digit verification code sent directly to your registered inbox.
+            To prevent unauthorized account deletion, we require a 6-digit verification code sent to your registered email or phone.
           </p>
 
           <div className="pl-8 space-y-4 max-w-lg">
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">
-                Registered DealDoko Email Address
+                Registered Email or Phone Number
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
+                  type="text"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
+                  placeholder="name@example.com or 98XXXXXXXX"
                   disabled={otpSent}
                   required
                   className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0047BA] text-slate-800 disabled:bg-slate-100 disabled:text-slate-500 font-medium"
@@ -491,7 +497,7 @@ export default function DeleteAccountPage() {
                     onClick={() => setOtpSent(false)}
                     className="text-[11px] font-bold text-[#0047BA] hover:underline shrink-0 cursor-pointer"
                   >
-                    Change Email
+                    Change
                   </button>
                 </div>
 
