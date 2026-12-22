@@ -1,6 +1,7 @@
 import Banner from "../models/Banner.js";
 import { uploadToCloudinary } from "../config/cloudinary.js";
 import cloudinary from "../config/cloudinary.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 /**
  * Default starter banners if none exist in MongoDB yet
@@ -142,11 +143,7 @@ export const createBanner = async (req, res) => {
       banner,
     });
   } catch (error) {
-    console.error("Create Banner Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to create banner.",
-    });
+    return sendServerError(res, error, "Failed to create banner.");
   }
 };
 
@@ -196,11 +193,7 @@ export const updateBanner = async (req, res) => {
       banner,
     });
   } catch (error) {
-    console.error("Update Banner Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to update banner.",
-    });
+    return sendServerError(res, error, "Failed to update banner.");
   }
 };
 

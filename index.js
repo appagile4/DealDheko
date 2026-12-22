@@ -88,10 +88,11 @@ app.use((req, res) => {
 
 // Global Error Handler
 app.use((err, req, res, next) => {
-  console.error("Global Error:", err.stack);
-  res.status(err.status || 500).json({
+  console.error("Global Error:", err.stack || err);
+  const status = err.status || 500;
+  res.status(status).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message: status < 500 ? err.message : "Internal Server Error",
   });
 });
 

@@ -3,6 +3,7 @@ import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import Favorite from "../models/Favorite.js";
 import { getIO } from "../config/socket.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 /**
  * Generate URL-friendly unique slug from title
@@ -140,11 +141,7 @@ export const createAdvertisement = async (req, res) => {
       advertisement,
     });
   } catch (error) {
-    console.error("Create Advertisement Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to create advertisement.",
-    });
+    return sendServerError(res, error, "Failed to create advertisement.");
   }
 };
 
@@ -487,10 +484,7 @@ export const updateAdvertisement = async (req, res) => {
       advertisement: ad,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to update advertisement.",
-    });
+    return sendServerError(res, error, "Failed to update advertisement.");
   }
 };
 

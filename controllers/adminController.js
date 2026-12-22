@@ -6,6 +6,7 @@ import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
 import jwt from "jsonwebtoken";
 import { getIO } from "../config/socket.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 const generateToken = (userId) => {
   return jwt.sign(
@@ -245,11 +246,7 @@ export const approveAdvertisement = async (req, res) => {
       advertisement: ad,
     });
   } catch (error) {
-    console.error("Approve Ad Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to approve advertisement.",
-    });
+    return sendServerError(res, error, "Failed to approve advertisement.");
   }
 };
 
@@ -334,11 +331,7 @@ export const rejectAdvertisement = async (req, res) => {
       advertisement: ad,
     });
   } catch (error) {
-    console.error("Reject Ad Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to reject advertisement.",
-    });
+    return sendServerError(res, error, "Failed to reject advertisement.");
   }
 };
 
@@ -870,11 +863,7 @@ export const markAdvertisementSold = async (req, res) => {
       advertisement: ad,
     });
   } catch (error) {
-    console.error("Mark Ad Sold Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to mark advertisement as sold.",
-    });
+    return sendServerError(res, error, "Failed to mark advertisement as sold.");
   }
 };
 

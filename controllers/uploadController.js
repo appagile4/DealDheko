@@ -1,4 +1,5 @@
 import { uploadToCloudinary } from "../config/cloudinary.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 /**
  * @desc    Upload an image file directly to Cloudinary
@@ -26,11 +27,7 @@ export const uploadImage = async (req, res) => {
       format: result.format,
     });
   } catch (error) {
-    console.error("Cloudinary Upload Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to upload image to Cloudinary.",
-    });
+    return sendServerError(res, error, "Failed to upload image to Cloudinary.");
   }
 };
 
@@ -67,10 +64,6 @@ export const uploadMultiple = async (req, res) => {
       images: uploadedImages,
     });
   } catch (error) {
-    console.error("Cloudinary Multi-Upload Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to upload images to Cloudinary.",
-    });
+    return sendServerError(res, error, "Failed to upload images to Cloudinary.");
   }
 };

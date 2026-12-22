@@ -11,6 +11,7 @@ import Favorite from "../models/Favorite.js";
 import { sendOtpEmail, sendAccountDeletionEmail } from "../config/nodemailer.js";
 import { sendOtpSms } from "../config/sms.js";
 import { uploadToCloudinary } from "../config/cloudinary.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 // JWT Secret & Expiry
 const JWT_SECRET = process.env.JWT_SECRET || "dealdoko_classifieds_nepal_jwt_secret_token_2026_key";
@@ -261,11 +262,7 @@ export const googleAuth = async (req, res) => {
       "Account created and authenticated with Google! Welcome to DealDoko."
     );
   } catch (error) {
-    console.error("Google Auth Controller Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to process Google authentication.",
-    });
+    return sendServerError(res, error, "Failed to process Google authentication.");
   }
 };
 
@@ -356,11 +353,7 @@ export const sendEmailOtp = async (req, res) => {
       expiresIn,
     });
   } catch (error) {
-    console.error("Send Email OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error generating email OTP.",
-    });
+    return sendServerError(res, error, "Server error generating email OTP.");
   }
 };
 
@@ -458,11 +451,7 @@ export const verifyEmailOtp = async (req, res) => {
       message: "Email verified! Please choose a secure password to complete your account.",
     });
   } catch (error) {
-    console.error("Verify Email OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error during email OTP verification.",
-    });
+    return sendServerError(res, error, "Server error during email OTP verification.");
   }
 };
 
@@ -535,11 +524,7 @@ export const setEmailPassword = async (req, res) => {
       "Account registered successfully! Welcome to DealDoko."
     );
   } catch (error) {
-    console.error("Set Email Password Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error setting password.",
-    });
+    return sendServerError(res, error, "Server error setting password.");
   }
 };
 
@@ -619,11 +604,7 @@ export const sendPhoneOtp = async (req, res) => {
       expiresIn,
     });
   } catch (error) {
-    console.error("Send Phone OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error sending phone OTP.",
-    });
+    return sendServerError(res, error, "Server error sending phone OTP.");
   }
 };
 
@@ -685,11 +666,7 @@ export const verifyPhoneOtp = async (req, res) => {
       "Account created and verified with phone number! Welcome to DealDoko."
     );
   } catch (error) {
-    console.error("Verify Phone OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error verifying phone OTP.",
-    });
+    return sendServerError(res, error, "Server error verifying phone OTP.");
   }
 };
 
@@ -774,11 +751,7 @@ export const signup = async (req, res) => {
       expiresIn: 60,
     });
   } catch (error) {
-    console.error("Signup Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error during registration.",
-    });
+    return sendServerError(res, error, "Server error during registration.");
   }
 };
 
@@ -845,11 +818,7 @@ export const verifyOtp = async (req, res) => {
 
     sendTokenResponse(user, 200, res, "Email verified successfully! Welcome to DealDoko.");
   } catch (error) {
-    console.error("Verify OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error during OTP verification.",
-    });
+    return sendServerError(res, error, "Server error during OTP verification.");
   }
 };
 
@@ -902,11 +871,7 @@ export const resendOtp = async (req, res) => {
       expiresIn: 60,
     });
   } catch (error) {
-    console.error("Resend OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to resend OTP. Please try again.",
-    });
+    return sendServerError(res, error, "Failed to resend OTP. Please try again.");
   }
 };
 
@@ -971,11 +936,7 @@ export const login = async (req, res) => {
 
     sendTokenResponse(user, 200, res, "Welcome back to DealDoko!");
   } catch (error) {
-    console.error("Login Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Server error during login.",
-    });
+    return sendServerError(res, error, "Server error during login.");
   }
 };
 
@@ -1087,11 +1048,7 @@ export const updatePassword = async (req, res) => {
       hasPassword: true,
     });
   } catch (error) {
-    console.error("Update Password Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to update password.",
-    });
+    return sendServerError(res, error, "Failed to update password.");
   }
 };
 
@@ -1153,11 +1110,7 @@ export const updateProfile = async (req, res) => {
       user,
     });
   } catch (error) {
-    console.error("Update Profile Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to update profile.",
-    });
+    return sendServerError(res, error, "Failed to update profile.");
   }
 };
 
@@ -1204,11 +1157,7 @@ export const uploadAvatar = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Avatar Upload Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to upload profile image to Cloudinary.",
-    });
+    return sendServerError(res, error, "Failed to upload profile image to Cloudinary.");
   }
 };
 
@@ -1335,11 +1284,7 @@ export const requestDeleteAccountOtp = async (req, res) => {
       message: `Verification code sent to ${cleanEmail}. Valid for 5 minutes.`,
     });
   } catch (error) {
-    console.error("Account Deletion Send OTP Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to process account deletion request.",
-    });
+    return sendServerError(res, error, "Failed to process account deletion request.");
   }
 };
 
@@ -1494,10 +1439,6 @@ export const confirmDeleteAccount = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Account Deletion Confirmation Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to confirm account deletion.",
-    });
+    return sendServerError(res, error, "Failed to confirm account deletion.");
   }
 };

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Favorite from "../models/Favorite.js";
 import Advertisement from "../models/Advertisement.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 /**
  * @desc    Get all saved advertisements for the authenticated user
@@ -45,11 +46,7 @@ export const getFavorites = async (req, res) => {
       favorites: validFavorites,
     });
   } catch (error) {
-    console.error("Get Favorites Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to retrieve saved advertisements.",
-    });
+    return sendServerError(res, error, "Failed to retrieve saved advertisements.");
   }
 };
 
@@ -75,11 +72,7 @@ export const getFavoriteIds = async (req, res) => {
       favoriteIds,
     });
   } catch (error) {
-    console.error("Get Favorite IDs Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to retrieve saved advertisement IDs.",
-    });
+    return sendServerError(res, error, "Failed to retrieve saved advertisement IDs.");
   }
 };
 
@@ -152,11 +145,7 @@ export const toggleFavorite = async (req, res) => {
         : "Advertisement removed from your saved wishlist.",
     });
   } catch (error) {
-    console.error("Toggle Favorite Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to update saved advertisement.",
-    });
+    return sendServerError(res, error, "Failed to update saved advertisement.");
   }
 };
 
@@ -195,11 +184,7 @@ export const removeFavorite = async (req, res) => {
       message: "Advertisement removed from your saved wishlist.",
     });
   } catch (error) {
-    console.error("Remove Favorite Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to remove saved advertisement.",
-    });
+    return sendServerError(res, error, "Failed to remove saved advertisement.");
   }
 };
 
@@ -221,10 +206,6 @@ export const clearFavorites = async (req, res) => {
       message: "All saved advertisements have been cleared.",
     });
   } catch (error) {
-    console.error("Clear Favorites Error:", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to clear saved advertisements.",
-    });
+    return sendServerError(res, error, "Failed to clear saved advertisements.");
   }
 };

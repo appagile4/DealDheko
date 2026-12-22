@@ -4,6 +4,7 @@ import Advertisement from "../models/Advertisement.js";
 import User from "../models/User.js";
 import { getIO } from "../config/socket.js";
 import { uploadToCloudinary } from "../config/cloudinary.js";
+import { sendServerError } from "../config/errorHandler.js";
 
 /**
  * @desc    Get or create conversation between buyer, seller, and advertisement
@@ -396,11 +397,7 @@ export const sendMessage = async (req, res) => {
       message: normalized,
     });
   } catch (error) {
-    console.error("Send Message Error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Failed to send message.",
-    });
+    return sendServerError(res, error, "Failed to send message.");
   }
 };
 
