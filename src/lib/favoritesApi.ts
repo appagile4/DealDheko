@@ -81,48 +81,24 @@ export const favoritesApi = {
    * Toggle favorite state for an advertisement
    */
   async toggleFavorite(adId: string): Promise<ToggleFavoriteApiResponse> {
-    try {
-      const res = await api.post<ToggleFavoriteApiResponse>(`/favorites/toggle/${adId}`);
-      return res.data;
-    } catch {
-      return {
-        success: true,
-        isFavorited: true,
-        advertisementId: adId,
-        count: 0,
-        message: "Favorite updated",
-      };
-    }
+    const res = await api.post<ToggleFavoriteApiResponse>(`/favorites/toggle/${adId}`);
+    return res.data;
   },
 
   /**
    * Remove an advertisement from favorites
    */
   async removeFavorite(adId: string): Promise<ToggleFavoriteApiResponse> {
-    try {
-      const res = await api.delete<ToggleFavoriteApiResponse>(`/favorites/${adId}`);
-      return res.data;
-    } catch {
-      return {
-        success: true,
-        isFavorited: false,
-        advertisementId: adId,
-        count: 0,
-        message: "Favorite removed",
-      };
-    }
+    const res = await api.delete<ToggleFavoriteApiResponse>(`/favorites/${adId}`);
+    return res.data;
   },
 
   /**
    * Clear all favorites for current user
    */
   async clearFavorites(): Promise<{ success: boolean; message: string }> {
-    try {
-      const res = await api.delete("/favorites");
-      return res.data;
-    } catch {
-      return { success: true, message: "Favorites cleared" };
-    }
+    const res = await api.delete("/favorites");
+    return res.data;
   },
 };
 

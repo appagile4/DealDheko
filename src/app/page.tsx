@@ -5,11 +5,12 @@ import { FreshRecommendations } from "@/components/home/FreshRecommendations";
 import { FeaturedListings } from "@/components/home/FeaturedListings";
 import { LocationExplorer } from "@/components/home/LocationExplorer";
 import { SellCTA } from "@/components/home/SellCTA";
-import { getFeaturedProducts, getFreshRecommendations } from "@/lib/mock-api";
+import { getFeaturedAds } from "@/lib/advertisementApi";
 
-export default function HomePage() {
-  const featured = getFeaturedProducts(4);
-  const fresh = getFreshRecommendations(16);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const featured = await getFeaturedAds(4);
 
   return (
     <div className="space-y-6">
@@ -23,7 +24,7 @@ export default function HomePage() {
       <FeaturedListings products={featured} />
 
       {/* Section 5: Fresh Recommendations */}
-      <FreshRecommendations initialProducts={fresh} />
+      <FreshRecommendations initialProducts={[]} />
 
       {/* Section 7: Browse by Location */}
       <LocationExplorer />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { CategorySelector } from "@/components/post-ad/CategorySelector";
 import { AdvertisementForm } from "@/components/post-ad/AdvertisementForm";
 import { ImageUploader } from "@/components/post-ad/ImageUploader";
@@ -55,6 +55,24 @@ export default function PostAdPage() {
     phone: user?.phone || "+977 9800000000",
     email: user?.email || "seller@example.com",
   });
+
+  useEffect(() => {
+    if (!user) return;
+    setSellerData((prev) => ({
+      name:
+        !prev.name || prev.name === "Verified Seller"
+          ? user.name || prev.name
+          : prev.name,
+      phone:
+        !prev.phone || prev.phone === "+977 9800000000"
+          ? user.phone || prev.phone
+          : prev.phone,
+      email:
+        !prev.email || prev.email === "seller@example.com"
+          ? user.email || ""
+          : prev.email,
+    }));
+  }, [user]);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 

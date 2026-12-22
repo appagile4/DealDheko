@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { getProductBySlug, getRelatedProducts, getAllProducts } from "@/lib/mock-api";
-import { getAdBySlug } from "@/lib/advertisementApi";
+import { getProductBySlug, getRelatedProducts } from "@/lib/mock-api";
+import { getAdBySlug, getRelatedAds } from "@/lib/advertisementApi";
 import { ProductDetailView } from "@/components/products/ProductDetailView";
 import { Product } from "@/types/product";
 
@@ -32,7 +32,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  const related = getRelatedProducts(product.id, product.category, 4);
+  let related = await getRelatedAds(product.id);
+  if (related.length === 0 && !/^[a-f0-9]{24}$/i.test(product.id)) {
+    related = getRelatedProducts(product.id, product.category, 4);
+  }
 
   return <ProductDetailView product={product} relatedProducts={related} />;
 }

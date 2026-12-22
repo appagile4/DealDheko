@@ -29,7 +29,7 @@ export function FreshRecommendations({ initialProducts }: FreshRecommendationsPr
             : undefined;
 
         const res = await getApprovedAds({ city: cityParam, limit: 24 });
-        if (isMounted && res.products.length > 0) {
+        if (isMounted) {
           setLiveApprovedAds(res.products);
         }
       } catch {

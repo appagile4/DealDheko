@@ -13,8 +13,8 @@ import { AuthModal } from "@/components/layout/AuthModal";
 import { ChatModal } from "@/components/chat/ChatModal";
 import { ChatNotificationToast } from "@/components/chat/ChatNotificationToast";
 
-// Pages that stay readable without an account (legal and account deletion)
-const PUBLIC_PATHS = ["/privacy", "/terms", "/delete-account"];
+// Pages that stay readable without an account (legal, auth, and account deletion)
+const PUBLIC_PATHS = ["/privacy", "/terms", "/delete-account", "/login", "/register"];
 
 const subscribe = () => () => {};
 

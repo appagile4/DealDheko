@@ -35,20 +35,24 @@ export function SearchResultsView({
   const [liveSearchResults, setLiveSearchResults] = useState<Product[]>([]);
 
   useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
+
+  useEffect(() => {
     let mounted = true;
-    async function performLiveSearch() {
+    const timer = setTimeout(async () => {
       try {
         const res = await searchAds(query, filters.city, filters.category);
-        if (mounted && res.products.length > 0) {
+        if (mounted) {
           setLiveSearchResults(res.products);
         }
       } catch {
-        // ignore
+        if (mounted) setLiveSearchResults([]);
       }
-    }
-    performLiveSearch();
+    }, 300);
     return () => {
       mounted = false;
+      clearTimeout(timer);
     };
   }, [query, filters.city, filters.category]);
 

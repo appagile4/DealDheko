@@ -58,17 +58,14 @@ export function ImageUploader({ images, onChange, error }: ImageUploaderProps) {
         onChange([...images, ...newUrls]);
         setUploadNotice("Photos uploaded successfully!");
       } else {
-        const fallbackUrls = fileList.map((f) => URL.createObjectURL(f));
-        onChange([...images, ...fallbackUrls]);
+        setUploadNotice("Upload failed: no image URLs returned. Please try again.");
       }
     } catch {
-      // Graceful fallback to local object preview
-      const fallbackUrls = fileList.map((f) => URL.createObjectURL(f));
-      onChange([...images, ...fallbackUrls]);
-      setUploadNotice(null);
+      setUploadNotice("Failed to upload photo(s). Please check your connection and try again.");
     } finally {
+      e.target.value = "";
       setIsUploading(false);
-      setTimeout(() => setUploadNotice(null), 3000);
+      setTimeout(() => setUploadNotice(null), 4000);
     }
   };
 

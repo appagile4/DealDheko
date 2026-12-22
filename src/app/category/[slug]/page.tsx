@@ -23,15 +23,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     notFound();
   }
 
-  // Get all products matching this category
-  const allProducts = getAllProducts().filter(
-    (p) => p.category.toLowerCase() === slug.toLowerCase()
-  );
-
   return (
     <CategoryListingView
       category={category}
-      initialProducts={allProducts}
+      initialProducts={[]}
       initialSubCategory={sub}
     />
   );

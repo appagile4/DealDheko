@@ -109,12 +109,31 @@ export function ChatWindow({
     location?: string;
     slug?: string;
   }>({
-    id: propProduct?.id || initialConversation?.advertisement?._id,
-    title: propProduct?.title || initialConversation?.advertisement?.title || "Classified Item",
-    price: propProduct?.price || initialConversation?.advertisement?.price || 0,
-    image: propProduct?.images?.[0] || initialConversation?.advertisement?.images?.[0]?.url || "",
-    location: propProduct?.location?.city || initialConversation?.advertisement?.location?.city || "Nepal",
-    slug: propProduct?.slug || initialConversation?.advertisement?.slug,
+    id: propProduct?.id || initialConversation?.advertisement?._id || (initialConversation as any)?.productId,
+    title:
+      propProduct?.title ||
+      initialConversation?.advertisement?.title ||
+      (initialConversation as any)?.productTitle ||
+      "Classified Item",
+    price:
+      propProduct?.price ||
+      initialConversation?.advertisement?.price ||
+      (initialConversation as any)?.productPrice ||
+      0,
+    image:
+      propProduct?.images?.[0] ||
+      initialConversation?.advertisement?.images?.[0]?.url ||
+      (initialConversation as any)?.productImage ||
+      "",
+    location:
+      propProduct?.location?.city ||
+      initialConversation?.advertisement?.location?.city ||
+      (initialConversation as any)?.productLocation ||
+      "Nepal",
+    slug:
+      propProduct?.slug ||
+      initialConversation?.advertisement?.slug ||
+      (initialConversation as any)?.productSlug,
   });
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -146,6 +165,11 @@ export function ChatWindow({
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSendingRef = useRef(false);
   const isInitialLoadRef = useRef(true);
+  const isAtBottomRef = useRef(true);
+
+  useEffect(() => {
+    isAtBottomRef.current = isAtBottom;
+  }, [isAtBottom]);
 
   // Synchronize active conversation with Redux store to mark messages as read
   useEffect(() => {
@@ -413,7 +437,7 @@ export function ChatWindow({
         socket.emit("chat:read", { conversationId: activeConvId, token });
         setIsPartnerTyping(false);
 
-        if (!isAtBottom) {
+        if (!isAtBottomRef.current) {
           setNewMessagesWhileScrolledUp((prev) => prev + 1);
         } else {
           setTimeout(() => scrollToBottom("smooth"), 50);

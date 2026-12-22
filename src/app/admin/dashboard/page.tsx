@@ -216,12 +216,16 @@ export default function SuperadminDashboardPage() {
       if (res.data.success) {
         setUsers(res.data.users);
       }
-    } catch {
-      // ignore
+    } catch (err: any) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        router.push("/admin");
+      } else {
+        console.error("Failed to fetch users:", err);
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [searchTerm]);
+  }, [searchTerm, router]);
 
   // Fetch Audit Logs
   const fetchAuditLogs = useCallback(async () => {
@@ -231,12 +235,16 @@ export default function SuperadminDashboardPage() {
       if (res.data.success) {
         setAuditLogs(res.data.logs);
       }
-    } catch {
-      // ignore
+    } catch (err: any) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        router.push("/admin");
+      } else {
+        console.error("Failed to fetch audit logs:", err);
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [router]);
 
   // Initial authentication check & data load
   useEffect(() => {
@@ -252,7 +260,12 @@ export default function SuperadminDashboardPage() {
       fetchUsers();
     } else if (activeTab === "audit") {
       fetchAuditLogs();
-    } else {
+    } else if (
+      activeTab === "pending" ||
+      activeTab === "approved" ||
+      activeTab === "rejected" ||
+      activeTab === "all"
+    ) {
       fetchAdvertisements();
     }
   }, [

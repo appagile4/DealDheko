@@ -348,7 +348,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
       setActiveChatProduct(product);
     } else {
-      setActiveChatProduct(MOCK_PRODUCTS[0]);
+      setActiveChatProduct(null);
     }
     setIsChatModalOpen(true);
   };

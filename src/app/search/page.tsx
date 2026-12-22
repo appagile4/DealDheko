@@ -1,4 +1,3 @@
-import { getAllProducts } from "@/lib/mock-api";
 import { SearchResultsView } from "@/components/search/SearchResultsView";
 
 interface SearchPageProps {
@@ -15,11 +14,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const city = params.city;
   const isFeatured = params.featured === "true";
 
-  const allProducts = getAllProducts();
-
   return (
     <SearchResultsView
-      initialProducts={allProducts}
+      initialProducts={[]}
       initialQuery={query}
       initialCity={city}
       initialFeatured={isFeatured}

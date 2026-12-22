@@ -183,20 +183,26 @@ export default function ProfilePage() {
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                <div className="flex items-center gap-1">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{user.email}</span>
-                </div>
-                <span>•</span>
-                <div className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{user.phone}</span>
-                </div>
-                <span>•</span>
-                <div className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{user.city}</span>
-                </div>
+                {user.email && (
+                  <div className="flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{user.email}</span>
+                  </div>
+                )}
+                {user.email && user.phone && <span>•</span>}
+                {user.phone && (
+                  <div className="flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{user.phone}</span>
+                  </div>
+                )}
+                {(user.email || user.phone) && user.city && <span>•</span>}
+                {user.city && (
+                  <div className="flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{user.city}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

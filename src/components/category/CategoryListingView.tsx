@@ -37,7 +37,7 @@ export function CategoryListingView({
     async function loadCategoryApprovedAds() {
       try {
         const res = await getApprovedAds({ category: category.slug, limit: 30 });
-        if (mounted && res.products.length > 0) {
+        if (mounted) {
           setLiveAds(res.products);
         }
       } catch {
