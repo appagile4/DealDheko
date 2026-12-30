@@ -40,6 +40,46 @@ export default function EditProfileScreen() {
 
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [codeSentTo, setCodeSentTo] = useState("");
+  const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
+
+  // Normalize phone number for backend comparison (+977XXXXXXXXXX)
+  const normalizePhoneForSave = (raw: string): string => {
+    const cleaned = raw.replace(/[\s-]/g, "").trim();
+    if (!cleaned || cleaned === "+977" || cleaned === "+91") return "";
+    if (cleaned.startsWith("+")) return cleaned;
+    const digits = cleaned.replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("977") && digits.length >= 11) return `+${digits}`;
+    return `+977${digits}`;
+  };
+
+  const normalizedPhone = normalizePhoneForSave(phone);
+  const savedPhone = normalizePhoneForSave(user?.phone || "");
+  const isPhoneChanged = normalizedPhone !== "" && normalizedPhone !== savedPhone;
+
+  const handleSendPhoneCode = async () => {
+    if (!normalizedPhone || normalizedPhone.replace(/\D/g, "").length < 10) {
+      Alert.alert("Invalid Phone", "Please enter a valid phone number with country code (e.g. +977 98XXXXXXXX).");
+      return;
+    }
+
+    setSendingPhoneOtp(true);
+    try {
+      await authApi.sendPhoneOtp(normalizedPhone);
+      setCodeSentTo(normalizedPhone);
+      setPhoneOtp("");
+      Alert.alert("SMS Code Sent", `A 6-digit verification code has been sent to ${normalizedPhone}.`);
+    } catch (err: any) {
+      Alert.alert(
+        "Failed to Send Code",
+        err.response?.data?.message || err.message || "Could not send SMS verification code."
+      );
+    } finally {
+      setSendingPhoneOtp(false);
+    }
+  };
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -145,24 +185,46 @@ export default function EditProfileScreen() {
       return;
     }
 
+    if (!normalizedPhone && !user?.email) {
+      Alert.alert(
+        "Phone Required",
+        "You log in with this phone number, so it cannot be removed."
+      );
+      return;
+    }
+
+    if (isPhoneChanged && (codeSentTo !== normalizedPhone || phoneOtp.trim().length !== 6)) {
+      Alert.alert(
+        "Phone Verification Required",
+        "Please tap 'Send SMS code' and enter the 6-digit verification code for your new phone number before saving."
+      );
+      return;
+    }
+
     setSaving(true);
     try {
-      await authApi.updateProfile({
+      const res = await authApi.updateProfile({
         name: name.trim(),
-        phone: phone.trim() || undefined,
+        phone: normalizedPhone,
+        phoneOtp: isPhoneChanged ? phoneOtp.trim() : undefined,
         city,
         about: about.trim(),
+        avatar,
       });
 
+      const updatedUser = res.data?.user;
       dispatch(
         updateUser({
-          name: name.trim(),
-          phone: phone.trim(),
-          city,
-          about: about.trim(),
-          avatar,
+          name: updatedUser?.name || name.trim(),
+          phone: updatedUser?.phone ?? normalizedPhone,
+          city: updatedUser?.city || city,
+          about: updatedUser?.about ?? about.trim(),
+          avatar: updatedUser?.avatar || avatar,
         })
       );
+
+      setCodeSentTo("");
+      setPhoneOtp("");
 
       Alert.alert("Profile Updated", "Your changes have been saved.", [
         { text: "OK", onPress: () => router.back() },
@@ -243,6 +305,41 @@ export default function EditProfileScreen() {
             placeholder="+977 98XXXXXXXX"
             placeholderTextColor={THEME.colors.textMuted}
           />
+          {isPhoneChanged ? (
+            <View style={{ marginTop: 8, gap: 8 }}>
+              <TouchableOpacity
+                onPress={handleSendPhoneCode}
+                disabled={sendingPhoneOtp}
+                style={{ alignSelf: "flex-start" }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: THEME.colors.primary }}>
+                  {sendingPhoneOtp
+                    ? "Sending SMS code..."
+                    : codeSentTo === normalizedPhone
+                    ? "Resend SMS verification code"
+                    : "Send SMS verification code"}
+                </Text>
+              </TouchableOpacity>
+              {codeSentTo === normalizedPhone && (
+                <TextInput
+                  style={styles.input}
+                  value={phoneOtp}
+                  onChangeText={(val) => setPhoneOtp(val.replace(/\D/g, "").slice(0, 6))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="Enter 6-digit SMS code"
+                  placeholderTextColor={THEME.colors.textMuted}
+                />
+              )}
+            </View>
+          ) : normalizedPhone ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 }}>
+              <Ionicons name="checkmark-circle" size={14} color={THEME.colors.success} />
+              <Text style={{ fontSize: 11, color: THEME.colors.textSecondary }}>
+                Your mobile number is verified.
+              </Text>
+            </View>
+          ) : null}
 
           <Text style={[styles.label, { marginTop: 14 }]}>City</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cityScroll}>

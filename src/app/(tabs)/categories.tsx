@@ -7,59 +7,64 @@ import {
   TouchableOpacity,
   Image,
   Dimensions,
-  Modal,
   TextInput,
   StatusBar,
   Platform,
   KeyboardAvoidingView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { useAppDispatch } from "../../store/hooks";
-import { setSelectedCategory } from "../../store/slices/listingsSlice";
+import { useAppDispatch, useAppSelector } from "../../store/hooks";
+import { setLocationModalVisible } from "../../store/slices/locationSlice";
 import { CATEGORIES, Category } from "../../constants/categories";
 import { THEME } from "../../constants/theme";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CARD_GAP = 12;
 const PADDING = 16;
 const CARD_WIDTH = (SCREEN_WIDTH - PADDING * 2 - CARD_GAP) / 2;
 
+type SortMode = "default" | "az" | "items";
+
 export default function CategoriesScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
+  const selectedCity = useAppSelector((state) => state.location.selectedCity);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCatModal, setSelectedCatModal] = useState<Category | null>(null);
+  const [showSortBar, setShowSortBar] = useState(false);
+  const [sortMode, setSortMode] = useState<SortMode>("default");
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return CATEGORIES;
-    return CATEGORIES.filter(
-      (cat) =>
-        cat.name.toLowerCase().includes(q) ||
-        cat.subCategories.some((sub) => sub.name.toLowerCase().includes(q))
-    );
-  }, [searchQuery]);
+    const base = !q
+      ? [...CATEGORIES]
+      : CATEGORIES.filter(
+          (cat) =>
+            cat.name.toLowerCase().includes(q) ||
+            cat.subCategories.some((sub) => sub.name.toLowerCase().includes(q))
+        );
 
-  const handleSelectCategory = (category: Category) => {
-    setSelectedCatModal(null);
-    dispatch(setSelectedCategory(category.slug));
-    router.push("/(tabs)" as any);
-  };
+    if (sortMode === "az") {
+      base.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortMode === "items") {
+      base.sort((a, b) => b.subCategories.length - a.subCategories.length);
+    }
 
-  const handleSelectSubCategory = (category: Category, subName: string) => {
-    setSelectedCatModal(null);
-    dispatch(setSelectedCategory(category.slug));
+    return base;
+  }, [searchQuery, sortMode]);
+
+  const handleOpenCategory = (category: Category) => {
     router.push({
-      pathname: "/search",
-      params: { category: category.slug, q: subName },
+      pathname: "/category/[slug]",
+      params: { slug: category.slug },
     } as any);
   };
+
+  const cityLabel = selectedCity === "All Nepal" ? "Nepal" : selectedCity;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -71,32 +76,89 @@ export default function CategoriesScreen() {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>All Categories</Text>
-          <Text style={styles.headerSubtitle}>
-            Select a category to explore deals across Nepal
-          </Text>
 
-          {/* Search Filter Bar */}
-          <View style={styles.searchBar}>
-            <Ionicons name="search-outline" size={18} color={THEME.colors.textMuted} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search categories or subcategories..."
-              placeholderTextColor={THEME.colors.textMuted}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              clearButtonMode="while-editing"
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery("")}>
-                <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
-              </TouchableOpacity>
-            )}
+          <View style={styles.subtitleRow}>
+            <Text style={styles.headerSubtitle}>Explore deals across Nepal</Text>
+            <TouchableOpacity
+              style={styles.locationChip}
+              onPress={() => dispatch(setLocationModalVisible(true))}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="location" size={12} color="#2563EB" />
+              <Text style={styles.locationChipText} numberOfLines={1}>
+                {cityLabel}
+              </Text>
+              <Ionicons name="chevron-down" size={12} color="#2563EB" />
+            </TouchableOpacity>
           </View>
+
+          {/* Search & Filter Row */}
+          <View style={styles.searchRow}>
+            <View style={styles.searchBar}>
+              <Ionicons name="search-outline" size={18} color="#94A3B8" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search categories or subcategories..."
+                placeholderTextColor="#94A3B8"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                clearButtonMode="while-editing"
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery("")}>
+                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.filterButton,
+                (showSortBar || sortMode !== "default") && styles.filterButtonActive,
+              ]}
+              onPress={() => setShowSortBar((prev) => !prev)}
+              activeOpacity={0.75}
+              accessibilityLabel="Sort or filter categories"
+            >
+              <Ionicons name="options-outline" size={20} color="#2563EB" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Expandable Quick Sort Bar */}
+          {showSortBar && (
+            <View style={styles.sortChipsRow}>
+              {(
+                [
+                  { id: "default", label: "Featured" },
+                  { id: "az", label: "A – Z" },
+                  { id: "items", label: "Most Items" },
+                ] as const
+              ).map((opt) => {
+                const active = sortMode === opt.id;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={[styles.sortChip, active && styles.sortChipActive]}
+                    onPress={() => setSortMode(opt.id)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.sortChipText,
+                        active && styles.sortChipTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Main Body Area */}
         <View style={styles.body}>
-          {/* Grid of Square Category Cards */}
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
@@ -105,141 +167,66 @@ export default function CategoriesScreen() {
             ]}
             keyboardShouldPersistTaps="handled"
           >
-          <View style={styles.gridContainer}>
-            {filteredCategories.map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={styles.squareCard}
-                onPress={() => setSelectedCatModal(cat)}
-                activeOpacity={0.8}
-              >
-                {/* Badge for Subcategory Count */}
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{cat.subCategories.length}</Text>
-                </View>
-
-                {/* 3D Icon Square Box */}
-                <View style={styles.iconBox}>
-                  <Image source={cat.image} style={styles.iconImage} resizeMode="contain" />
-                </View>
-
-                {/* Category Name */}
-                <Text style={styles.categoryName} numberOfLines={2}>
-                  {cat.name}
-                </Text>
-
-                {/* Tap Hint */}
-                <View style={styles.exploreHint}>
-                  <Text style={styles.exploreHintText}>Explore</Text>
-                  <Ionicons name="chevron-forward" size={12} color={THEME.colors.primary} />
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {filteredCategories.length === 0 && (
-            <View style={styles.emptyState}>
-              <Ionicons name="search" size={48} color={THEME.colors.textMuted} />
-              <Text style={styles.emptyTitle}>No categories found</Text>
-              <Text style={styles.emptySubtitle}>Try searching for something else</Text>
-            </View>
-          )}
-        </ScrollView>
-      </View>
-    </KeyboardAvoidingView>
-
-      {/* Subcategories Bottom Sheet Modal */}
-      <Modal
-        visible={!!selectedCatModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedCatModal(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={styles.modalBackdrop}
-            activeOpacity={1}
-            onPress={() => setSelectedCatModal(null)}
-          />
-
-          <View style={[styles.modalSheet, { paddingBottom: bottomInset + 12 }]}>
-            {/* Sheet Handle */}
-            <View style={styles.modalHandle} />
-
-            {selectedCatModal && (
-              <>
-                {/* Modal Category Header */}
-                <View style={styles.modalHeader}>
-                  <View style={styles.modalHeaderLeft}>
-                    <View style={styles.modalIconBox}>
-                      <Image
-                        source={selectedCatModal.image}
-                        style={styles.modalIconImage}
-                        resizeMode="contain"
-                      />
-                    </View>
-                    <View style={styles.modalHeaderTextWrap}>
-                      <Text style={styles.modalTitle}>{selectedCatModal.name}</Text>
-                      <Text style={styles.modalSubtitle}>
-                        {selectedCatModal.subCategories.length} subcategories
-                      </Text>
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.modalCloseBtn}
-                    onPress={() => setSelectedCatModal(null)}
-                  >
-                    <Ionicons name="close" size={22} color={THEME.colors.textSecondary} />
-                  </TouchableOpacity>
-                </View>
-
-                {/* View All Listings in this Category Button */}
+            <View style={styles.gridContainer}>
+              {filteredCategories.map((cat) => (
                 <TouchableOpacity
-                  style={styles.viewAllBtn}
-                  onPress={() => handleSelectCategory(selectedCatModal)}
-                  activeOpacity={0.85}
+                  key={cat.id}
+                  style={styles.categoryCard}
+                  onPress={() => handleOpenCategory(cat)}
+                  activeOpacity={0.82}
                 >
-                  <View style={styles.viewAllLeft}>
-                    <Ionicons name="apps" size={18} color="#FFFFFF" />
-                    <Text style={styles.viewAllText}>
-                      View All in {selectedCatModal.name}
+                  {/* Top-right item count pill */}
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countBadgeText}>
+                      {cat.subCategories.length} items
                     </Text>
                   </View>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                </TouchableOpacity>
 
-                {/* Subcategories List */}
-                <Text style={styles.subListTitle}>Select Subcategory</Text>
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  style={styles.subListScroll}
-                  contentContainerStyle={styles.subListContent}
-                >
-                  {selectedCatModal.subCategories.map((sub) => (
-                    <TouchableOpacity
-                      key={sub.id}
-                      style={styles.subCategoryRow}
-                      onPress={() => handleSelectSubCategory(selectedCatModal, sub.name)}
-                      activeOpacity={0.7}
+                  {/* Centered soft-blue circle with category illustration */}
+                  <View style={styles.circleBackdrop}>
+                    <Image
+                      source={cat.image}
+                      style={styles.categoryImage}
+                      resizeMode="contain"
+                    />
+                  </View>
+
+                  {/* Left-aligned title & Explore link */}
+                  <View style={styles.cardBottom}>
+                    <Text
+                      style={styles.categoryName}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
                     >
-                      <View style={styles.subRowLeft}>
-                        <View style={styles.bulletDot} />
-                        <Text style={styles.subCategoryName}>{sub.name}</Text>
-                      </View>
+                      {cat.name}
+                    </Text>
+
+                    <View style={styles.exploreRow}>
+                      <Text style={styles.exploreText}>Explore</Text>
                       <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={THEME.colors.textMuted}
+                        name="arrow-forward"
+                        size={13}
+                        color="#2563EB"
                       />
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {filteredCategories.length === 0 && (
+              <View style={styles.emptyState}>
+                <Ionicons name="search" size={44} color={THEME.colors.textMuted} />
+                <Text style={styles.emptyTitle}>No categories found</Text>
+                <Text style={styles.emptySubtitle}>
+                  Try searching for a different category or keyword
+                </Text>
+              </View>
             )}
-          </View>
+          </ScrollView>
         </View>
-      </Modal>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -247,114 +234,179 @@ export default function CategoriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: "#FFFFFF",
   },
   header: {
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 14,
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
-  },
-  body: {
-    flex: 1,
-    backgroundColor: THEME.colors.background,
+    borderBottomColor: "#E8EEF7",
   },
   headerTitle: {
-    fontSize: THEME.typography.sizes.xl,
-    fontWeight: "700",
-    color: THEME.colors.navy,
+    fontSize: 21,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: -0.3,
   },
-  headerSubtitle: {
-    fontSize: THEME.typography.sizes.xs,
-    color: THEME.colors.textSecondary,
-    marginTop: 2,
-    marginBottom: 10,
-  },
-  searchBar: {
+  subtitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F1F5F9",
-    borderRadius: THEME.radii.md,
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  headerSubtitle: {
+    fontSize: 12.5,
+    color: "#64748B",
+  },
+  locationChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    maxWidth: 140,
+  },
+  locationChipText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: "#2563EB",
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 12,
+  },
+  searchBar: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
     paddingHorizontal: 12,
-    height: 40,
+    height: 44,
     gap: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.text,
+    fontSize: 13.5,
+    color: "#0F172A",
     paddingVertical: 0,
+  },
+  filterButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterButtonActive: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#93C5FD",
+  },
+  sortChipsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10,
+  },
+  sortChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "#F1F5F9",
+  },
+  sortChipActive: {
+    backgroundColor: "#2563EB",
+  },
+  sortChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  sortChipTextActive: {
+    color: "#FFFFFF",
+  },
+  body: {
+    flex: 1,
+    backgroundColor: "#F4F7FC",
   },
   scrollContent: {
     padding: PADDING,
-    paddingBottom: 32,
   },
   gridContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
   },
-  squareCard: {
+  categoryCard: {
     width: CARD_WIDTH,
-    height: CARD_WIDTH, // Exactly square
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.lg,
-    padding: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    marginBottom: CARD_GAP,
-    position: "relative",
-    ...THEME.shadows.sm,
-  },
-  badge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    backgroundColor: THEME.colors.primaryLight,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: THEME.radii.full,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: THEME.colors.primary,
-  },
-  iconBox: {
-    width: 62,
-    height: 62,
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    backgroundColor: "#F8FAFC",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
+    padding: 13,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#E6ECF5",
+    marginBottom: CARD_GAP,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  iconImage: {
-    width: 44,
-    height: 44,
+  countBadge: {
+    alignSelf: "flex-end",
+    backgroundColor: "#E8F0FE",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  categoryName: {
-    fontSize: THEME.typography.sizes.xs + 1,
-    fontWeight: "700",
-    color: THEME.colors.navy,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  exploreHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-  },
-  exploreHintText: {
+  countBadgeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: THEME.colors.primary,
+    color: "#2563EB",
+  },
+  circleBackdrop: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: "#F2F6FC",
+    alignSelf: "center",
+    marginTop: 6,
+    marginBottom: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  categoryImage: {
+    width: 88,
+    height: 76,
+  },
+  cardBottom: {
+    alignItems: "flex-start",
+  },
+  categoryName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+    marginBottom: 4,
+  },
+  exploreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  exploreText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#2563EB",
   },
   emptyState: {
     alignItems: "center",
@@ -371,133 +423,6 @@ const styles = StyleSheet.create({
     fontSize: THEME.typography.sizes.xs,
     color: THEME.colors.textMuted,
     marginTop: 4,
-  },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-  },
-  modalSheet: {
-    backgroundColor: THEME.colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 0,
-    maxHeight: "80%",
-    ...THEME.shadows.lg,
-  },
-  modalHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#CBD5E1",
-    alignSelf: "center",
-    marginBottom: 14,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-  modalHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    flex: 1,
-  },
-  modalIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: THEME.colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalIconImage: {
-    width: 34,
-    height: 34,
-  },
-  modalHeaderTextWrap: {
-    flex: 1,
-  },
-  modalTitle: {
-    fontSize: THEME.typography.sizes.lg,
-    fontWeight: "700",
-    color: THEME.colors.navy,
-  },
-  modalSubtitle: {
-    fontSize: THEME.typography.sizes.xs,
-    color: THEME.colors.textMuted,
-    marginTop: 2,
-  },
-  modalCloseBtn: {
-    padding: 6,
-    borderRadius: THEME.radii.full,
-    backgroundColor: "#F1F5F9",
-  },
-  viewAllBtn: {
-    backgroundColor: THEME.colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: THEME.radii.md,
-    marginBottom: 16,
-    ...THEME.shadows.sm,
-  },
-  viewAllLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  viewAllText: {
-    color: "#FFFFFF",
-    fontSize: THEME.typography.sizes.sm,
-    fontWeight: "700",
-  },
-  subListTitle: {
-    fontSize: THEME.typography.sizes.xs,
-    fontWeight: "700",
-    color: THEME.colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  subListScroll: {
-    maxHeight: 320,
-  },
-  subListContent: {
-    paddingBottom: 8,
-  },
-  subCategoryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.divider,
-  },
-  subRowLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  bulletDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: THEME.colors.primary,
-    marginRight: 12,
-  },
-  subCategoryName: {
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.text,
-    fontWeight: "500",
+    textAlign: "center",
   },
 });

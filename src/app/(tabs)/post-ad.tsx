@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -44,6 +44,16 @@ export default function PostAdScreen() {
   const [pincode, setPincode] = useState("");
   const [contactName, setContactName] = useState(user?.name || "");
   const [contactPhone, setContactPhone] = useState(user?.phone || "");
+
+  // Auto-fill contact details if user signs in while on this tab
+  useEffect(() => {
+    if (user?.name && !contactName) {
+      setContactName(user.name);
+    }
+    if (user?.phone && !contactPhone) {
+      setContactPhone(user.phone);
+    }
+  }, [user, contactName, contactPhone]);
 
   // Photos
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);

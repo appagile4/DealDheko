@@ -1,12 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import * as Google from "expo-auth-session/providers/google";
-import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,31 +16,19 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
-import { THEME } from "../../constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { THEME } from "../../constants/theme";
 import { authApi } from "../../services/api";
-import googleAuthService from "../../services/googleAuth";
-import { LegalModal, LegalModalType } from "./LegalModal";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import {
   clearAuthError,
-  loginWithGoogle,
-  loginWithEmail,
   setAuthModalVisible,
-  verifyEmailOtpThunk,
-  setEmailPasswordThunk,
   verifyPhoneOtpThunk,
 } from "../../store/slices/authSlice";
 
-WebBrowser.maybeCompleteAuthSession();
+type AuthMode = "phone" | "phone_otp" | "success";
 
-type AuthMode =
-  | "initial"
-  | "phone"
-  | "phone_otp"
-  | "email"
-  | "email_otp"
-  | "set_password";
+const COUNTRY_CODE = "+977";
 
 export const AuthModal: React.FC = () => {
   const router = useRouter();
@@ -50,406 +36,250 @@ export const AuthModal: React.FC = () => {
   const insets = useSafeAreaInsets();
   const visible = useAppSelector((state) => state.auth.authModalVisible);
   const authError = useAppSelector((state) => state.auth.error);
+  const user = useAppSelector((state) => state.auth.user);
 
-  const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 34 : 20);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const closedBottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
+  const iosKeyboardOffset = -(insets.bottom > 0 ? insets.bottom + 18 : 28);
 
-  const [mode, setMode] = useState<AuthMode>("initial");
+  const [mode, setMode] = useState<AuthMode>("phone");
   const [loading, setLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [resendSuccess, setResendSuccess] = useState<string | null>(null);
+  const [inputFocused, setInputFocused] = useState(false);
 
-  // Legal modal state (Terms of Use & Privacy Policy)
-  const [legalModalVisible, setLegalModalVisible] = useState(false);
-  const [legalType, setLegalType] = useState<LegalModalType>("terms");
-
-  // Phone flow
-  const [phoneNumber, setPhoneNumber] = useState("+977 ");
-  const [phoneOtp, setPhoneOtp] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [targetPhone, setTargetPhone] = useState("");
+  const [otpDigits, setOtpDigits] = useState<string[]>([
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+  ]);
   const [phoneCountdown, setPhoneCountdown] = useState(0);
 
-  // Email flow
-  const [emailMode, setEmailMode] = useState<"otp" | "password">("otp");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [emailOtp, setEmailOtp] = useState("");
-  const [emailCountdown, setEmailCountdown] = useState(0);
-  const [registrationToken, setRegistrationToken] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [fullName, setFullName] = useState("");
+  const otpInputRefs = useRef<
+    Array<React.ComponentRef<typeof TextInput> | null>
+  >([]);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Reset modal state on open/close
+  const cleanDigits = phoneNumber.replace(/\D/g, "");
+  const isPhoneReady = cleanDigits.length >= 8 && cleanDigits.length <= 11;
+  const fullOtp = otpDigits.join("");
+  const isOtpComplete = fullOtp.length === 6;
+
+  // Adjust bottom padding dynamically when keyboard opens/closes so no blank gap appears
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
   useEffect(() => {
     if (visible) {
-      setMode("initial");
-      setEmailMode("otp");
+      setMode("phone");
       setLocalError(null);
+      setResendSuccess(null);
       setLoading(false);
-      setPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setFullName("");
-      setEmailOtp("");
+      setIsResending(false);
+      setOtpDigits(["", "", "", "", "", ""]);
       dispatch(clearAuthError());
+    } else if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
     }
-  }, [visible]);
+  }, [visible, dispatch]);
 
-  // Timers for countdown
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    if (phoneCountdown > 0) {
-      timer = setTimeout(() => setPhoneCountdown((c) => c - 1), 1000);
-    }
+    if (phoneCountdown <= 0) return;
+    const timer = setTimeout(() => setPhoneCountdown((c) => c - 1), 1000);
     return () => clearTimeout(timer);
   }, [phoneCountdown]);
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    if (emailCountdown > 0) {
-      timer = setTimeout(() => setEmailCountdown((c) => c - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [emailCountdown]);
-
   const handleClose = () => {
+    Keyboard.dismiss();
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
+    }
     dispatch(setAuthModalVisible(false));
   };
 
-  // Google OAuth Configuration for Android, iOS & Web
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    androidClientId:
-      "882363919027-g1cv9i0tks94lq5s5n87bmvsjtuohv4i.apps.googleusercontent.com",
-    iosClientId:
-      "882363919027-cpvtr5pemi2bn67mfb823ipusu60m8q3.apps.googleusercontent.com",
-    webClientId:
-      "882363919027-55u63mhmlrtmd4jtko8icqk91fm01e85.apps.googleusercontent.com",
-    scopes: ["profile", "email"],
-    redirectUri: Platform.select({
-      ios: "com.googleusercontent.apps.882363919027-cpvtr5pemi2bn67mfb823ipusu60m8q3:/oauthredirect",
-      android:
-        "com.googleusercontent.apps.882363919027-g1cv9i0tks94lq5s5n87bmvsjtuohv4i:/oauth2redirect",
-      default: undefined,
-    }),
-  });
-
-  useEffect(() => {
-    if (response?.type === "success") {
-      handleGoogleAuthSuccess(response);
-    } else if (response?.type === "error") {
-      setLocalError(
-        response.error?.message || "Google sign-in encountered an error.",
-      );
-      setLoading(false);
-    }
-  }, [response]);
-
-  const handleGoogleAuthSuccess = async (authResponse: any) => {
-    setLoading(true);
-    setLocalError(null);
-    try {
-      const authentication = authResponse?.authentication;
-      const params = authResponse?.params;
-      const accessToken = authentication?.accessToken || params?.access_token;
-      const idToken = authentication?.idToken || params?.id_token;
-      const code = params?.code;
-
-      // If neither token nor code is present yet (e.g. intermediate state), do not send empty payload
-      if (!accessToken && !idToken && !code) {
-        return;
-      }
-
-      let userInfo = null;
-      if (accessToken) {
-        try {
-          const uRes = await fetch(
-            "https://www.googleapis.com/userinfo/v2/me",
-            {
-              headers: { Authorization: `Bearer ${accessToken}` },
-            },
-          );
-          if (uRes.ok) {
-            userInfo = await uRes.json();
-          }
-        } catch (uErr) {
-          console.warn("Could not fetch userinfo directly:", uErr);
-        }
-      }
-
-      await dispatch(
-        loginWithGoogle({
-          accessToken,
-          idToken,
-          credential: idToken,
-          code,
-          userInfo: userInfo
-            ? {
-                email: userInfo.email,
-                name: userInfo.name,
-                picture: userInfo.picture,
-                sub: userInfo.id,
-              }
-            : undefined,
-        }),
-      ).unwrap();
-
-      handleClose();
-    } catch (err: any) {
-      setLocalError(err || "Google sign-in could not be completed.");
-    } finally {
-      setLoading(false);
-    }
+  const handleOpenLegalPage = (route: "/terms" | "/privacy") => {
+    handleClose();
+    // Wait briefly for modal close on iOS before pushing stack route
+    setTimeout(() => {
+      router.push(route as any);
+    }, 120);
   };
 
-  // Initialize native Google Sign-In SDK
-  useEffect(() => {
-    googleAuthService.init();
-  }, []);
-
-  // Trigger Google OAuth Flow (Native SDK with browser fallback)
-  const handleGoogleSignIn = async () => {
-    setLoading(true);
-    setLocalError(null);
-
-    // 1. Prefer native Google Sign-In SDK if available in the current build (like Kalki_Sena_Drive)
-    if (googleAuthService.isAvailable()) {
-      try {
-        const result = await googleAuthService.signIn();
-        if (result.cancelled) {
-          setLoading(false);
-          return;
-        }
-
-        if (!result.success || !result.idToken) {
-          setLocalError(result.error || "Google Sign-In failed.");
-          setLoading(false);
-          return;
-        }
-
-        await dispatch(
-          loginWithGoogle({
-            idToken: result.idToken,
-            credential: result.idToken,
-            accessToken: result.accessToken,
-            userInfo: result.userInfo,
-          }),
-        ).unwrap();
-
-        handleClose();
-      } catch (err: any) {
-        setLocalError(err || "Google authentication failed.");
-      } finally {
-        setLoading(false);
-      }
-      return;
+  const handlePhoneChange = (text: string) => {
+    let digits = text.replace(/\D/g, "");
+    if (digits.startsWith("977") && digits.length >= 11) {
+      digits = digits.slice(3);
     }
-
-    // 2. Web fallback (when running on Web)
-    if (Platform.OS === "web") {
-      try {
-        if (!request) {
-          const res = await promptAsync();
-          if (res.type !== "success") {
-            setLoading(false);
-          }
-          return;
-        }
-        const res = await promptAsync();
-        if (res.type !== "success") {
-          setLoading(false);
-        }
-      } catch (err: any) {
-        setLoading(false);
-        setLocalError(err.message || "Failed to launch Google Sign-In.");
-      }
-      return;
-    }
-
-    // 3. Mobile in Expo Go: Prompt developer/user that a development build is required (matching Kalki_Sena_Drive)
-    setLoading(false);
-    Alert.alert(
-      "Development Build Required",
-      "Google Sign-In uses native Google Play Services / iOS frameworks and requires a development build (npx expo run:ios or EAS build). It is not available in the standard Expo Go app.\n\nYou can continue testing using Email OTP or Phone OTP in Expo Go."
-    );
+    setPhoneNumber(digits.slice(0, 11));
+    if (localError) setLocalError(null);
   };
 
-  // ==========================================
-  // PHONE FLOW (Passwordless) - Temporarily disabled (Coming Soon)
-  // ==========================================
-  const handlePhoneLoginPress = () => {
-    Alert.alert(
-      "Coming Soon",
-      "Phone number login is coming soon. Please continue with Google or Email for now."
-    );
-  };
-
-  /*
   const handleSendPhoneOtp = async () => {
-    const cleanPhone = phoneNumber.replace(/[\s-]/g, "");
-    if (!cleanPhone || cleanPhone.length < 10) {
-      setLocalError("Please enter a valid phone number with country code.");
+    setLocalError(null);
+    dispatch(clearAuthError());
+
+    if (!cleanDigits) {
+      setLocalError("Please enter your mobile number.");
       return;
     }
 
+    if (cleanDigits.length < 8 || cleanDigits.length > 11) {
+      setLocalError("Enter a valid 10-digit Nepal mobile number.");
+      return;
+    }
+
+    const fullPhone = `${COUNTRY_CODE}${cleanDigits}`;
     setLoading(true);
-    setLocalError(null);
     try {
-      await authApi.sendPhoneOtp(cleanPhone);
+      await authApi.sendPhoneOtp(fullPhone);
+      setTargetPhone(fullPhone);
+      setOtpDigits(["", "", "", "", "", ""]);
       setPhoneCountdown(60);
+      setResendSuccess(null);
       setMode("phone_otp");
-    } catch (err: any) {
-      setLocalError(err.response?.data?.message || "Failed to send SMS OTP.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyPhoneOtp = async () => {
-    if (phoneOtp.trim().length !== 6) {
-      setLocalError("Please enter the 6-digit verification code.");
-      return;
-    }
-
-    setLoading(true);
-    setLocalError(null);
-    try {
-      const cleanPhone = phoneNumber.replace(/[\s-]/g, "");
-      await dispatch(
-        verifyPhoneOtpThunk({
-          phone: cleanPhone,
-          otp: phoneOtp.trim(),
-        }),
-      ).unwrap();
-      handleClose();
-    } catch (err: any) {
-      setLocalError(err || "Invalid verification code.");
-    } finally {
-      setLoading(false);
-    }
-  };
-  */
-
-  // ==========================================
-  // EMAIL FLOW
-  // ==========================================
-  const handleSendEmailOtp = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setLocalError("Please enter a valid email address.");
-      return;
-    }
-
-    setLoading(true);
-    setLocalError(null);
-    try {
-      await authApi.sendEmailOtp(cleanEmail);
-      setEmailCountdown(60);
-      setMode("email_otp");
+      setTimeout(() => otpInputRefs.current[0]?.focus(), 150);
     } catch (err: any) {
       setLocalError(
         err.response?.data?.message ||
           err.message ||
-          "Failed to send email OTP.",
+          "Could not send OTP. Please check your number and try again.",
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVerifyEmailOtp = async () => {
-    if (emailOtp.trim().length !== 6) {
-      setLocalError("Please enter the 6-digit verification code.");
+  const handleOtpDigitChange = (index: number, value: string) => {
+    if (localError) setLocalError(null);
+    if (resendSuccess) setResendSuccess(null);
+
+    const sanitized = value.replace(/\D/g, "");
+    if (!sanitized) {
+      const next = [...otpDigits];
+      next[index] = "";
+      setOtpDigits(next);
       return;
     }
 
-    setLoading(true);
-    setLocalError(null);
-    try {
-      const res: any = await dispatch(
-        verifyEmailOtpThunk({
-          email: email.trim().toLowerCase(),
-          otp: emailOtp.trim(),
-        }),
-      ).unwrap();
-
-      if (res?.isNewUser && res?.registrationToken) {
-        // New user -> ask to set password
-        setRegistrationToken(res.registrationToken);
-        setMode("set_password");
+    if (sanitized.length > 1) {
+      const chars = sanitized.slice(0, 6).split("");
+      const next = [...otpDigits];
+      if (chars.length === 6) {
+        for (let i = 0; i < 6; i++) {
+          next[i] = chars[i] || "";
+        }
+        setOtpDigits(next);
+        otpInputRefs.current[5]?.focus();
       } else {
-        // Existing user -> verified & logged in! Route directly to dashboard/account!
-        handleClose();
-        router.replace("/(tabs)/account" as any);
+        for (let i = 0; i < chars.length && index + i < 6; i++) {
+          next[index + i] = chars[i];
+        }
+        setOtpDigits(next);
+        const focusIdx = Math.min(index + chars.length, 5);
+        otpInputRefs.current[focusIdx]?.focus();
       }
-    } catch (err: any) {
-      setLocalError(err || "Invalid email verification code.");
-    } finally {
-      setLoading(false);
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = sanitized;
+    setOtpDigits(next);
+
+    if (index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
     }
   };
 
-  const handleCompleteEmailRegistration = async () => {
-    if (newPassword.length < 6) {
-      setLocalError("Password must be at least 6 characters.");
-      return;
+  const handleOtpKeyPress = (index: number, key: string) => {
+    if (key === "Backspace" && !otpDigits[index] && index > 0) {
+      const next = [...otpDigits];
+      next[index - 1] = "";
+      setOtpDigits(next);
+      otpInputRefs.current[index - 1]?.focus();
     }
-    if (newPassword !== confirmPassword) {
-      setLocalError("Passwords do not match.");
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    if (!isOtpComplete || loading) {
+      if (!isOtpComplete) {
+        setLocalError("Enter all 6 digits from your SMS.");
+      }
       return;
     }
 
-    setLoading(true);
     setLocalError(null);
+    setResendSuccess(null);
+    setLoading(true);
     try {
       await dispatch(
-        setEmailPasswordThunk({
-          registrationToken,
-          email: email.trim().toLowerCase(),
-          password: newPassword,
-          name: fullName.trim() || undefined,
+        verifyPhoneOtpThunk({
+          phone: targetPhone,
+          otp: fullOtp,
         }),
       ).unwrap();
 
-      // Successfully registered & authenticated -> route to dashboard/account!
-      handleClose();
-      router.replace("/(tabs)/account" as any);
+      Keyboard.dismiss();
+      setMode("success");
+      successTimerRef.current = setTimeout(() => {
+        handleClose();
+      }, 950);
     } catch (err: any) {
       setLocalError(
-        err || "Failed to create password.",
+        typeof err === "string"
+          ? err
+          : err?.message || "Incorrect or expired code. Please try again.",
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleEmailPasswordLogin = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setLocalError("Please enter a valid email address.");
-      return;
-    }
-    if (!password) {
-      setLocalError("Please enter your account password.");
-      return;
-    }
+  const handleResendPhoneOtp = async () => {
+    if (phoneCountdown > 0 || isResending || !targetPhone) return;
 
-    setLoading(true);
     setLocalError(null);
+    setResendSuccess(null);
+    setIsResending(true);
     try {
-      await dispatch(
-        loginWithEmail({
-          email: cleanEmail,
-          password,
-        }),
-      ).unwrap();
-
-      // Successfully logged in -> route to dashboard/account!
-      handleClose();
-      router.replace("/(tabs)/account" as any);
+      await authApi.sendPhoneOtp(targetPhone);
+      setPhoneCountdown(60);
+      setOtpDigits(["", "", "", "", "", ""]);
+      setResendSuccess("New verification code sent via SMS.");
+      setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
     } catch (err: any) {
-      setLocalError(err || "Invalid email or password.");
+      setLocalError(
+        err.response?.data?.message || err.message || "Failed to resend OTP.",
+      );
     } finally {
-      setLoading(false);
+      setIsResending(false);
     }
   };
+
+  const activeError = localError || authError;
 
   return (
     <Modal
@@ -459,839 +289,611 @@ export const AuthModal: React.FC = () => {
       onRequestClose={handleClose}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoidingView}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      <View style={styles.backdrop}>
         <TouchableWithoutFeedback onPress={handleClose}>
-          <View style={styles.backdrop}>
-            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <View style={[styles.sheetContainer, { paddingBottom: bottomInset + 10 }]}>
-                {/* Drag Handle Indicator */}
-                <View style={styles.handleBar} />
+          <View style={StyleSheet.absoluteFill} />
+        </TouchableWithoutFeedback>
 
-                {/* Back Button (when in sub-flow) */}
-                {mode !== "initial" && (
-                  <TouchableOpacity
-                    style={styles.backButtonTop}
-                    onPress={() => {
-                      if (mode === "email_otp" || mode === "set_password") {
-                        setMode("email");
-                      } else {
-                        setMode("initial");
-                      }
-                      setLocalError(null);
-                    }}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  >
-                    <Ionicons
-                      name="arrow-back"
-                      size={22}
-                      color={THEME.colors.text}
-                    />
-                  </TouchableOpacity>
-                )}
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoidingView}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? iosKeyboardOffset : 0}
+          pointerEvents="box-none"
+        >
+          <View
+            style={[
+              styles.sheetContainer,
+              { paddingBottom: keyboardVisible ? 8 : closedBottomInset },
+            ]}
+          >
+            {/* Subtle drag handle */}
+            <View style={styles.handleBar} />
 
-                {/* Close Button */}
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={handleClose}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <Ionicons
-                    name="close"
-                    size={24}
-                    color={THEME.colors.textSecondary}
-                  />
-                </TouchableOpacity>
-
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={[
-                    styles.sheetContent,
-                    { paddingBottom: bottomInset + 80 },
-                  ]}
-                  keyboardShouldPersistTaps="handled"
-                >
-                {/* Brand Logo & Header */}
-                <View style={styles.headerArea}>
-                  <Image
-                    source={require("../../../assets/images/dealdoko-logo.png")}
-                    style={styles.logoImage}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.titleText}>Welcome Back</Text>
-                  <Text style={styles.subtitleText}>
-                    {mode === "initial" && "Choose how you want to continue"}
-                    {mode === "phone" &&
-                      "Enter your phone number to receive an OTP"}
-                    {mode === "phone_otp" &&
-                      `Enter 6-digit code sent to ${phoneNumber}`}
-                    {mode === "email" &&
-                      (emailMode === "otp"
-                        ? "Verify with a 6-digit code. Existing users log in; new users set password."
-                        : "Enter your registered email and password to log in.")}
-                    {mode === "email_otp" &&
-                      `Enter 6-digit code sent to ${email}`}
-                    {mode === "set_password" &&
-                      "Create a secure password for your new account"}
-                  </Text>
-                </View>
-
-                {/* Error Banner */}
-                {(localError || authError) && (
-                  <View style={styles.errorContainer}>
-                    <Ionicons
-                      name="alert-circle"
-                      size={18}
-                      color={THEME.colors.danger}
-                    />
-                    <Text style={styles.errorText}>
-                      {localError || authError}
-                    </Text>
-                  </View>
-                )}
-
-                {/* ========================================================= */}
-                {/* INITIAL MODE */}
-                {/* ========================================================= */}
-                {mode === "initial" && (
-                  <View style={styles.buttonsContainer}>
-                    {/* Google Button */}
-                    <TouchableOpacity
-                      style={styles.googleButton}
-                      onPress={handleGoogleSignIn}
-                      disabled={loading}
-                    >
-                      <Ionicons name="logo-google" size={20} color="#EA4335" />
-                      <Text style={styles.googleButtonText}>
-                        Continue with Google
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* Email Button */}
-                    <TouchableOpacity
-                      style={styles.outlineButton}
-                      onPress={() => setMode("email")}
-                    >
-                      <Ionicons
-                        name="mail-outline"
-                        size={20}
-                        color={THEME.colors.primary}
-                      />
-                      <Text style={styles.outlineButtonText}>
-                        Continue with Email
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* OR Divider */}
-                    <View style={styles.dividerRow}>
-                      <View style={styles.dividerLine} />
-                      <Text style={styles.dividerText}>OR</Text>
-                      <View style={styles.dividerLine} />
-                    </View>
-
-                    {/* Phone Button */}
-                    <TouchableOpacity
-                      style={styles.phoneButton}
-                      onPress={handlePhoneLoginPress}
-                    >
-                      <Ionicons name="call-outline" size={20} color="#000000" />
-                      <Text style={styles.phoneButtonText}>
-                        Continue with Phone Number
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* ========================================================= */}
-                {/* PHONE STEP 1 & 2: Temporarily disabled (Coming Soon)     */}
-                {/* ========================================================= */}
-                {/*
-                {mode === "phone" && (
-                  <View style={styles.formContainer}>
-                    <Text style={styles.inputLabel}>Mobile Phone Number</Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="call-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={styles.textInput}
-                        value={phoneNumber}
-                        onChangeText={setPhoneNumber}
-                        keyboardType="phone-pad"
-                        placeholder="+977 98XXXXXXXX"
-                        placeholderTextColor={THEME.colors.textMuted}
-                        autoFocus
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.primaryActionButton}
-                      onPress={handleSendPhoneOtp}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.primaryActionText}>
-                          Send Verification Code
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.backLink}
-                      onPress={() => setMode("initial")}
-                    >
-                      <Text style={styles.backLinkText}>
-                        ← Choose another method
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {mode === "phone_otp" && (
-                  <View style={styles.formContainer}>
-                    <Text style={styles.inputLabel}>
-                      Enter 6-Digit SMS Code
-                    </Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="keypad-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={[styles.textInput, styles.otpInput]}
-                        value={phoneOtp}
-                        onChangeText={setPhoneOtp}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        placeholder="••••••"
-                        placeholderTextColor={THEME.colors.textMuted}
-                        autoFocus
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.primaryActionButton}
-                      onPress={handleVerifyPhoneOtp}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.primaryActionText}>
-                          Verify & Login
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <View style={styles.resendRow}>
-                      {phoneCountdown > 0 ? (
-                        <Text style={styles.countdownText}>
-                          Resend code in {phoneCountdown}s
-                        </Text>
-                      ) : (
-                        <TouchableOpacity onPress={handleSendPhoneOtp}>
-                          <Text style={styles.resendActionText}>
-                            Resend SMS Code
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.backLink}
-                      onPress={() => setMode("phone")}
-                    >
-                      <Text style={styles.backLinkText}>
-                        ← Change phone number
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-                */}
-
-                {/* ========================================================= */}
-                {/* EMAIL STEP 1: Enter Email (OTP vs Password Switcher)     */}
-                {/* ========================================================= */}
-                {mode === "email" && (
-                  <View style={styles.formContainer}>
-                    {/* Tab Selector: Email OTP vs Password Login */}
-                    <View style={styles.tabContainer}>
-                      <TouchableOpacity
-                        style={[
-                          styles.tabButton,
-                          emailMode === "otp" && styles.tabButtonActive,
-                        ]}
-                        onPress={() => {
-                          setEmailMode("otp");
-                          setLocalError(null);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons
-                          name="keypad-outline"
-                          size={16}
-                          color={emailMode === "otp" ? THEME.colors.primary : THEME.colors.textSecondary}
-                        />
-                        <Text
-                          style={[
-                            styles.tabButtonText,
-                            emailMode === "otp" && styles.tabButtonTextActive,
-                          ]}
-                        >
-                          Email OTP
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[
-                          styles.tabButton,
-                          emailMode === "password" && styles.tabButtonActive,
-                        ]}
-                        onPress={() => {
-                          setEmailMode("password");
-                          setLocalError(null);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons
-                          name="lock-closed-outline"
-                          size={16}
-                          color={emailMode === "password" ? THEME.colors.primary : THEME.colors.textSecondary}
-                        />
-                        <Text
-                          style={[
-                            styles.tabButtonText,
-                            emailMode === "password" && styles.tabButtonTextActive,
-                          ]}
-                        >
-                          Password Login
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <Text style={styles.inputLabel}>Email Address</Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="mail-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={styles.textInput}
-                        value={email}
-                        onChangeText={setEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        placeholder="name@example.com"
-                        placeholderTextColor={THEME.colors.textMuted}
-                        autoFocus
-                      />
-                    </View>
-
-                    {emailMode === "password" && (
-                      <>
-                        <Text style={[styles.inputLabel, { marginTop: 10 }]}>
-                          Password
-                        </Text>
-                        <View style={styles.inputWrapper}>
-                          <Ionicons
-                            name="lock-closed-outline"
-                            size={20}
-                            color={THEME.colors.textMuted}
-                          />
-                          <TextInput
-                            style={styles.textInput}
-                            value={password}
-                            onChangeText={setPassword}
-                            secureTextEntry
-                            placeholder="Enter your account password"
-                            placeholderTextColor={THEME.colors.textMuted}
-                          />
-                        </View>
-                      </>
-                    )}
-
-                    <TouchableOpacity
-                      style={styles.primaryActionButton}
-                      onPress={emailMode === "password" ? handleEmailPasswordLogin : handleSendEmailOtp}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.primaryActionText}>
-                          {emailMode === "password" ? "Log In" : "Send Verification Code"}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.backLink}
-                      onPress={() => setMode("initial")}
-                    >
-                      <Text style={styles.backLinkText}>
-                        ← Choose another method
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* ========================================================= */}
-                {/* EMAIL STEP 2: Verify Email OTP */}
-                {/* ========================================================= */}
-                {mode === "email_otp" && (
-                  <View style={styles.formContainer}>
-                    <Text style={styles.inputLabel}>
-                      Enter 6-Digit Email Code
-                    </Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="keypad-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={[styles.textInput, styles.otpInput]}
-                        value={emailOtp}
-                        onChangeText={setEmailOtp}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        placeholder="••••••"
-                        placeholderTextColor={THEME.colors.textMuted}
-                        autoFocus
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.primaryActionButton}
-                      onPress={handleVerifyEmailOtp}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.primaryActionText}>
-                          Verify Email
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <View style={styles.resendRow}>
-                      {emailCountdown > 0 ? (
-                        <Text style={styles.countdownText}>
-                          Resend code in {emailCountdown}s
-                        </Text>
-                      ) : (
-                        <TouchableOpacity onPress={handleSendEmailOtp}>
-                          <Text style={styles.resendActionText}>
-                            Resend Email Code
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.backLink}
-                      onPress={() => setMode("email")}
-                    >
-                      <Text style={styles.backLinkText}>
-                        ← Change email address
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* ========================================================= */}
-                {/* EMAIL STEP 3 (New User): Set Password */}
-                {/* ========================================================= */}
-                {mode === "set_password" && (
-                  <View style={styles.formContainer}>
-                    <Text style={styles.inputLabel}>Full Name (Optional)</Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="person-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={styles.textInput}
-                        value={fullName}
-                        onChangeText={setFullName}
-                        placeholder="Your full name"
-                        placeholderTextColor={THEME.colors.textMuted}
-                      />
-                    </View>
-
-                    <Text style={[styles.inputLabel, { marginTop: 12 }]}>
-                      Create Password
-                    </Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="lock-closed-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={styles.textInput}
-                        value={newPassword}
-                        onChangeText={setNewPassword}
-                        secureTextEntry
-                        placeholder="At least 6 characters"
-                        placeholderTextColor={THEME.colors.textMuted}
-                      />
-                    </View>
-
-                    <Text style={[styles.inputLabel, { marginTop: 12 }]}>
-                      Confirm Password
-                    </Text>
-                    <View style={styles.inputWrapper}>
-                      <Ionicons
-                        name="shield-checkmark-outline"
-                        size={20}
-                        color={THEME.colors.textMuted}
-                      />
-                      <TextInput
-                        style={styles.textInput}
-                        value={confirmPassword}
-                        onChangeText={setConfirmPassword}
-                        secureTextEntry
-                        placeholder="Re-enter password"
-                        placeholderTextColor={THEME.colors.textMuted}
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={styles.primaryActionButton}
-                      onPress={handleCompleteEmailRegistration}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.primaryActionText}>
-                          Create Account & Sign In
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* Terms & Privacy footer */}
-                <View style={styles.footerArea}>
-                  <Text style={styles.termsText}>
-                    By continuing, you agree to DealDoko's{" "}
-                    <Text
-                      style={styles.termsLink}
-                      onPress={() => {
-                        setLegalType("terms");
-                        setLegalModalVisible(true);
-                      }}
-                    >
-                      Terms of Use
-                    </Text>{" "}
-                    and{" "}
-                    <Text
-                      style={styles.termsLink}
-                      onPress={() => {
-                        setLegalType("privacy");
-                        setLegalModalVisible(true);
-                      }}
-                    >
-                      Privacy Policy
-                    </Text>
-                    .
-                  </Text>
-                </View>
-              </ScrollView>
+            {/* Clean native top bar: Logo + Close button */}
+            <View style={styles.topRow}>
+              <Image
+                source={require("../../../assets/images/dealdoko-logo.png")}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+              <TouchableOpacity
+                style={styles.closeButton}
+                onPress={handleClose}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityLabel="Close login"
+              >
+                <Ionicons name="close" size={18} color="#64748B" />
+              </TouchableOpacity>
             </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </TouchableWithoutFeedback>
 
-      {/* Terms of Use and Privacy Policy Modal */}
-      <LegalModal
-        visible={legalModalVisible}
-        initialType={legalType}
-        onClose={() => setLegalModalVisible(false)}
-      />
-    </KeyboardAvoidingView>
-  </Modal>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.sheetContent,
+                keyboardVisible && { paddingBottom: 10 },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+            >
+                  {/* ======================================================= */}
+                  {/* STEP 1: MOBILE NUMBER (+977)                            */}
+                  {/* ======================================================= */}
+                  {mode === "phone" && (
+                    <View style={styles.body}>
+                      <Text style={styles.heading}>Sign in to DealDoko</Text>
+                      <Text style={styles.subheading}>
+                        Enter your mobile number to receive a one-time SMS code.
+                      </Text>
+
+                      {activeError && (
+                        <View style={styles.errorBanner}>
+                          <Ionicons
+                            name="alert-circle-outline"
+                            size={16}
+                            color="#DC2626"
+                          />
+                          <Text style={styles.errorText}>{activeError}</Text>
+                        </View>
+                      )}
+
+                      <Text style={styles.fieldLabel}>Mobile Number</Text>
+                      <View
+                        style={[
+                          styles.phoneInputRow,
+                          inputFocused && styles.phoneInputRowFocused,
+                        ]}
+                      >
+                        <View style={styles.prefixPill}>
+                          <Text style={styles.flagText}>🇳🇵</Text>
+                          <Text style={styles.prefixCode}>+977</Text>
+                        </View>
+
+                        <TextInput
+                          style={styles.phoneInput}
+                          value={phoneNumber}
+                          onChangeText={handlePhoneChange}
+                          onFocus={() => setInputFocused(true)}
+                          onBlur={() => setInputFocused(false)}
+                          keyboardType="number-pad"
+                          textContentType="telephoneNumber"
+                          maxLength={11}
+                          placeholder="98XXXXXXXX"
+                          placeholderTextColor="#94A3B8"
+                          returnKeyType="done"
+                          onSubmitEditing={handleSendPhoneOtp}
+                          autoFocus
+                        />
+
+                        {phoneNumber.length > 0 && (
+                          <TouchableOpacity
+                            onPress={() => setPhoneNumber("")}
+                            style={styles.clearBtn}
+                            hitSlop={{
+                              top: 10,
+                              bottom: 10,
+                              left: 10,
+                              right: 10,
+                            }}
+                          >
+                            <Ionicons
+                              name="close-circle"
+                              size={18}
+                              color="#94A3B8"
+                            />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryButton,
+                          (!isPhoneReady || loading) &&
+                            styles.primaryButtonMuted,
+                        ]}
+                        onPress={handleSendPhoneOtp}
+                        disabled={loading}
+                        activeOpacity={0.85}
+                      >
+                        {loading ? (
+                          <View style={styles.loadingRow}>
+                            <ActivityIndicator color="#FFFFFF" size="small" />
+                            <Text style={styles.primaryButtonText}>
+                              Sending code...
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text
+                            style={[
+                              styles.primaryButtonText,
+                              !isPhoneReady && styles.primaryButtonTextMuted,
+                            ]}
+                          >
+                            Continue
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+
+                      <View style={styles.termsRow}>
+                        <Text style={styles.termsText}>By continuing, you agree to our </Text>
+                        <TouchableOpacity
+                          onPress={() => handleOpenLegalPage("/terms")}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.termsLink}>Terms &amp; Conditions</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.termsText}> and </Text>
+                        <TouchableOpacity
+                          onPress={() => handleOpenLegalPage("/privacy")}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.termsLink}>Privacy Policy</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.termsText}>.</Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* ======================================================= */}
+                  {/* STEP 2: 6-DIGIT SMS OTP VERIFICATION                    */}
+                  {/* ======================================================= */}
+                  {mode === "phone_otp" && (
+                    <View style={styles.body}>
+                      <Text style={styles.heading}>
+                        Enter verification code
+                      </Text>
+                      <View style={styles.otpSubtitleRow}>
+                        <Text style={styles.subheading}>
+                          Sent via SMS to{" "}
+                          <Text style={styles.phoneHighlight}>
+                            {targetPhone}
+                          </Text>
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setMode("phone");
+                            setLocalError(null);
+                            setResendSuccess(null);
+                            dispatch(clearAuthError());
+                          }}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Text style={styles.changeNumberLink}>Edit</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {activeError && (
+                        <View style={styles.errorBanner}>
+                          <Ionicons
+                            name="alert-circle-outline"
+                            size={16}
+                            color="#DC2626"
+                          />
+                          <Text style={styles.errorText}>{activeError}</Text>
+                        </View>
+                      )}
+
+                      {resendSuccess && (
+                        <View style={styles.successBanner}>
+                          <Ionicons
+                            name="checkmark-circle-outline"
+                            size={16}
+                            color="#059669"
+                          />
+                          <Text style={styles.successBannerText}>
+                            {resendSuccess}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View style={styles.otpRow}>
+                        {otpDigits.map((digit, idx) => (
+                          <TextInput
+                            key={idx}
+                            ref={(el) => {
+                              otpInputRefs.current[idx] = el;
+                            }}
+                            style={[
+                              styles.otpBox,
+                              digit ? styles.otpBoxFilled : null,
+                            ]}
+                            value={digit}
+                            onChangeText={(val) =>
+                              handleOtpDigitChange(idx, val)
+                            }
+                            onKeyPress={({ nativeEvent }) =>
+                              handleOtpKeyPress(idx, nativeEvent.key)
+                            }
+                            keyboardType="number-pad"
+                            textContentType={idx === 0 ? "oneTimeCode" : "none"}
+                            autoComplete={idx === 0 ? "sms-otp" : "off"}
+                            maxLength={6}
+                            selectTextOnFocus
+                            returnKeyType={idx === 5 ? "done" : "next"}
+                            onSubmitEditing={
+                              idx === 5 ? handleVerifyPhoneOtp : undefined
+                            }
+                          />
+                        ))}
+                      </View>
+
+                      <View style={styles.resendRow}>
+                        <Text style={styles.resendLabel}>
+                          Didn&apos;t receive the code?
+                        </Text>
+                        {phoneCountdown > 0 ? (
+                          <Text style={styles.countdownText}>
+                            Resend in {phoneCountdown}s
+                          </Text>
+                        ) : (
+                          <TouchableOpacity
+                            onPress={handleResendPhoneOtp}
+                            disabled={isResending}
+                          >
+                            {isResending ? (
+                              <ActivityIndicator
+                                size="small"
+                                color={THEME.colors.primary}
+                              />
+                            ) : (
+                              <Text style={styles.resendLink}>Resend OTP</Text>
+                            )}
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryButton,
+                          (!isOtpComplete || loading) &&
+                            styles.primaryButtonMuted,
+                        ]}
+                        onPress={handleVerifyPhoneOtp}
+                        disabled={!isOtpComplete || loading}
+                        activeOpacity={0.85}
+                      >
+                        {loading ? (
+                          <View style={styles.loadingRow}>
+                            <ActivityIndicator color="#FFFFFF" size="small" />
+                            <Text style={styles.primaryButtonText}>
+                              Verifying...
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text
+                            style={[
+                              styles.primaryButtonText,
+                              !isOtpComplete && styles.primaryButtonTextMuted,
+                            ]}
+                          >
+                            Verify &amp; Continue
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* ======================================================= */}
+                  {/* STEP 3: SIGNED IN                                       */}
+                  {/* ======================================================= */}
+                  {mode === "success" && (
+                    <View style={styles.successState}>
+                      <View style={styles.successBadge}>
+                        <Ionicons name="checkmark" size={28} color="#059669" />
+                      </View>
+                      <Text style={styles.successHeading}>
+                        Welcome to DealDoko
+                      </Text>
+                      <Text style={styles.successSubtext}>
+                        Signed in as {user?.name || targetPhone}
+                      </Text>
+                    </View>
+                  )}
+                </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  keyboardAvoidingView: {
-    flex: 1,
-  },
   backdrop: {
     flex: 1,
-    backgroundColor: THEME.colors.backdrop,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    justifyContent: "flex-end",
+  },
+  keyboardAvoidingView: {
+    flex: 1,
     justifyContent: "flex-end",
   },
   sheetContainer: {
-    backgroundColor: THEME.colors.surface,
-    borderTopLeftRadius: THEME.radii.xl,
-    borderTopRightRadius: THEME.radii.xl,
-    maxHeight: "85%",
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingTop: 10,
-    paddingBottom: 0,
+    maxHeight: "82%",
     ...THEME.shadows.lg,
   },
   handleBar: {
-    width: 44,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: THEME.colors.border,
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#E2E8F0",
     alignSelf: "center",
-    marginBottom: 8,
+    marginBottom: 12,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 22,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E2E8F0",
+  },
+  logoImage: {
+    width: 112,
+    height: 28,
   },
   closeButton: {
-    position: "absolute",
-    top: 16,
-    right: 18,
-    zIndex: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: THEME.colors.borderLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backButtonTop: {
-    position: "absolute",
-    top: 16,
-    left: 18,
-    zIndex: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: THEME.colors.borderLight,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
     justifyContent: "center",
   },
   sheetContent: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 20,
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    paddingBottom: 4,
   },
-  headerArea: {
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  logoImage: {
-    width: 150,
-    height: 42,
-    marginBottom: 12,
-  },
-  titleText: {
-    fontSize: THEME.typography.sizes.xl,
-    fontWeight: "700",
-    color: THEME.colors.navy,
-    marginBottom: 4,
-  },
-  subtitleText: {
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.textSecondary,
-    textAlign: "center",
-    paddingHorizontal: 16,
-  },
-  errorContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: THEME.colors.dangerLight,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: THEME.radii.md,
-    marginBottom: 16,
-    gap: 8,
-  },
-  errorText: {
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.danger,
-    flex: 1,
-  },
-  buttonsContainer: {
-    gap: 12,
-  },
-  googleButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    borderRadius: THEME.radii.md,
-    height: 48,
-    gap: 10,
-    ...THEME.shadows.sm,
-  },
-  googleButtonText: {
-    fontSize: THEME.typography.sizes.base,
-    fontWeight: "600",
-    color: THEME.colors.text,
-  },
-  outlineButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: THEME.colors.primaryLight,
-    borderWidth: 1,
-    borderColor: THEME.colors.primary,
-    borderRadius: THEME.radii.md,
-    height: 48,
+  body: {
     gap: 10,
   },
-  outlineButtonText: {
-    fontSize: THEME.typography.sizes.base,
-    fontWeight: "600",
-    color: THEME.colors.primary,
-  },
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 4,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: THEME.colors.border,
-  },
-  dividerText: {
-    marginHorizontal: 12,
-    fontSize: THEME.typography.sizes.xs,
-    fontWeight: "600",
-    color: THEME.colors.textMuted,
-  },
-  phoneButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    height: 48,
-    gap: 10,
-
-    // backgroundColor: THEME.colors.primary,
-    // borderRadius: THEME.radii.md,
-    // ...THEME.shadows.sm,
-  },
-  phoneButtonText: {
-    fontSize: THEME.typography.sizes.sm,
-    fontWeight: "500",
-    color: "#000000",
-    textDecorationLine: "underline",
-  },
-  formContainer: {
-    gap: 8,
-  },
-  tabContainer: {
-    flexDirection: "row",
-    backgroundColor: THEME.colors.borderLight,
-    padding: 4,
-    borderRadius: THEME.radii.md,
-    marginBottom: 10,
-  },
-  tabButton: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: THEME.radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 6,
-  },
-  tabButtonActive: {
-    backgroundColor: "#FFFFFF",
-    ...THEME.shadows.sm,
-  },
-  tabButtonText: {
-    fontSize: THEME.typography.sizes.sm,
-    fontWeight: "600",
-    color: THEME.colors.textSecondary,
-  },
-  tabButtonTextActive: {
-    color: THEME.colors.primary,
-  },
-  inputLabel: {
-    fontSize: THEME.typography.sizes.sm,
-    fontWeight: "600",
-    color: THEME.colors.text,
-    marginBottom: 4,
-  },
-  inputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    borderRadius: THEME.radii.md,
-    paddingHorizontal: 12,
-    height: 48,
-    backgroundColor: THEME.colors.surface,
-    gap: 10,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: THEME.typography.sizes.base,
-    color: THEME.colors.text,
-  },
-  otpInput: {
-    letterSpacing: 8,
+  heading: {
     fontSize: 20,
     fontWeight: "700",
+    color: "#0F172A",
+    letterSpacing: -0.3,
   },
-  primaryActionButton: {
+  subheading: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: "#64748B",
+    marginTop: -4,
+  },
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569",
+    marginTop: 4,
+    marginBottom: -4,
+  },
+  phoneInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 50,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    overflow: "hidden",
+  },
+  phoneInputRowFocused: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: "#FFFFFF",
+  },
+  prefixPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    height: "100%",
+    borderRightWidth: 1,
+    borderRightColor: "#E2E8F0",
+  },
+  flagText: {
+    fontSize: 16,
+  },
+  prefixCode: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#0F172A",
+  },
+  phoneInput: {
+    flex: 1,
+    height: "100%",
+    paddingHorizontal: 14,
+    fontSize: 16,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    color: "#0F172A",
+  },
+  clearBtn: {
+    paddingRight: 12,
+  },
+  primaryButton: {
+    height: 50,
+    borderRadius: 12,
     backgroundColor: THEME.colors.primary,
-    borderRadius: THEME.radii.md,
-    height: 48,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 14,
-    ...THEME.shadows.sm,
+    marginTop: 6,
   },
-  primaryActionText: {
-    fontSize: THEME.typography.sizes.base,
-    fontWeight: "600",
+  primaryButtonMuted: {
+    backgroundColor: "#E2E8F0",
+  },
+  primaryButtonText: {
+    fontSize: 15,
+    fontWeight: "700",
     color: "#FFFFFF",
   },
-  resendRow: {
+  primaryButtonTextMuted: {
+    color: "#94A3B8",
+  },
+  loadingRow: {
+    flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
+    gap: 8,
   },
-  countdownText: {
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.textMuted,
-  },
-  resendActionText: {
-    fontSize: THEME.typography.sizes.sm,
-    fontWeight: "600",
-    color: THEME.colors.primary,
-  },
-  backLink: {
+  termsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    marginTop: 12,
-    paddingVertical: 4,
-  },
-  backLinkText: {
-    fontSize: THEME.typography.sizes.sm,
-    color: THEME.colors.textSecondary,
-  },
-  footerArea: {
-    marginTop: 24,
-    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+    paddingHorizontal: 8,
   },
   termsText: {
-    fontSize: THEME.typography.sizes.xs,
-    color: THEME.colors.textMuted,
-    textAlign: "center",
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: "#94A3B8",
   },
   termsLink: {
-    color: THEME.colors.primary,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: "#475569",
     fontWeight: "600",
+    textDecorationLine: "underline",
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: "#B91C1C",
+    lineHeight: 17,
+  },
+  successBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  successBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: "#065F46",
+    lineHeight: 17,
+  },
+  otpSubtitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  phoneHighlight: {
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  changeNumberLink: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: THEME.colors.primary,
+  },
+  otpRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 6,
+  },
+  otpBox: {
+    flex: 1,
+    height: 50,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    textAlign: "center",
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  otpBoxFilled: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: "#EFF6FF",
+    color: THEME.colors.primary,
+  },
+  resendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
+  resendLabel: {
+    fontSize: 12.5,
+    color: "#64748B",
+  },
+  countdownText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#94A3B8",
+  },
+  resendLink: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: THEME.colors.primary,
+  },
+  successState: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 28,
+    gap: 8,
+  },
+  successBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#ECFDF5",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  successHeading: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  successSubtext: {
+    fontSize: 13.5,
+    color: "#64748B",
   },
 });

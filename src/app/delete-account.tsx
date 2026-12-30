@@ -37,7 +37,7 @@ export default function DeleteAccountScreen() {
   const bottomInset = Math.max(insets.bottom, Platform.OS === "ios" ? 24 : 16);
   const { user } = useAppSelector((state) => state.auth);
 
-  const [email, setEmail] = useState(user?.email || "");
+  const [identifier, setIdentifier] = useState(user?.phone || user?.email || "");
   const [selectedReason, setSelectedReason] = useState("");
   const [reasonDetails, setReasonDetails] = useState("");
   const [otp, setOtp] = useState("");
@@ -47,12 +47,30 @@ export default function DeleteAccountScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
 
-  // Sync user email if available
+  // Sync user phone or email if available
   useEffect(() => {
-    if (user?.email && !email) {
-      setEmail(user.email);
+    const known = user?.phone || user?.email;
+    if (known && !identifier) {
+      setIdentifier(known);
     }
-  }, [user]);
+  }, [user, identifier]);
+
+  // Build { email } or { phone } payload matching website/backend
+  const buildAccountPayload = (): { email?: string; phone?: string } | null => {
+    const value = identifier.trim();
+    if (!value) return null;
+    if (value.includes("@")) {
+      return { email: value.toLowerCase() };
+    }
+    const digits = value.replace(/[^\d+]/g, "");
+    if (!digits || digits.replace(/\D/g, "").length < 8) return null;
+    const phone = digits.startsWith("+")
+      ? digits
+      : digits.startsWith("977") && digits.length >= 11
+      ? `+${digits}`
+      : `+977${digits}`;
+    return { phone };
+  };
 
   // Countdown timer for resend
   useEffect(() => {
@@ -61,11 +79,14 @@ export default function DeleteAccountScreen() {
     return () => clearTimeout(timer);
   }, [countdown]);
 
-  // Request 6-digit OTP code via email
+  // Request 6-digit OTP code via SMS or email
   const handleSendOtp = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      Alert.alert("Invalid Email", "Please enter your registered email address.");
+    const accountId = buildAccountPayload();
+    if (!accountId) {
+      Alert.alert(
+        "Invalid Contact",
+        "Please enter your registered mobile number or email address."
+      );
       return;
     }
 
@@ -76,12 +97,13 @@ export default function DeleteAccountScreen() {
 
     setIsSendingOtp(true);
     try {
-      await authApi.requestDeleteAccountOtp(cleanEmail);
+      await authApi.requestDeleteAccountOtp(accountId);
       setOtpSent(true);
       setCountdown(60);
+      const destLabel = accountId.phone || accountId.email;
       Alert.alert(
         "Verification Code Sent",
-        `A 6-digit code has been sent to ${cleanEmail}. It is valid for 5 minutes.`
+        `A 6-digit code has been sent ${accountId.phone ? "via SMS " : ""}to ${destLabel}. It is valid for 5 minutes.`
       );
     } catch (err: any) {
       Alert.alert(
@@ -95,9 +117,12 @@ export default function DeleteAccountScreen() {
 
   // Execute Permanent Account Deletion
   const handleDeleteAccount = () => {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      Alert.alert("Email Required", "Please enter your registered email address.");
+    const accountId = buildAccountPayload();
+    if (!accountId) {
+      Alert.alert(
+        "Account Identifier Required",
+        "Please enter your registered mobile number or email address."
+      );
       return;
     }
 
@@ -109,7 +134,7 @@ export default function DeleteAccountScreen() {
     if (!otpSent || otp.trim().length !== 6) {
       Alert.alert(
         "Verification Code Required",
-        "Please request and enter the 6-digit verification code sent to your email."
+        "Please request and enter the 6-digit verification code we sent you."
       );
       return;
     }
@@ -135,7 +160,7 @@ export default function DeleteAccountScreen() {
             try {
               await dispatch(
                 deleteAccountThunk({
-                  email: cleanEmail,
+                  ...accountId,
                   otp: otp.trim(),
                   reason: selectedReason,
                   reasonDetails: reasonDetails.trim() || undefined,
@@ -279,19 +304,25 @@ export default function DeleteAccountScreen() {
             />
           </View>
 
-          {/* Email OTP Verification Section */}
+          {/* Phone / Email OTP Verification Section */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Verify Registered Email *</Text>
+            <Text style={styles.sectionLabel}>
+              Verify Registered Phone or Email *
+            </Text>
             <View style={styles.inputWrapper}>
-              <Ionicons name="mail-outline" size={18} color={THEME.colors.textMuted} />
+              <Ionicons
+                name={identifier.includes("@") ? "mail-outline" : "call-outline"}
+                size={18}
+                color={THEME.colors.textMuted}
+              />
               <TextInput
                 style={styles.textInput}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="name@example.com"
+                value={identifier}
+                onChangeText={setIdentifier}
+                placeholder="+977 98XXXXXXXX or name@example.com"
                 placeholderTextColor={THEME.colors.textMuted}
                 autoCapitalize="none"
-                keyboardType="email-address"
+                keyboardType="default"
                 editable={!otpSent}
               />
             </View>
@@ -301,7 +332,7 @@ export default function DeleteAccountScreen() {
                 <TouchableOpacity
                   style={styles.sendOtpBtn}
                   onPress={handleSendOtp}
-                  disabled={isSendingOtp || !email.trim() || !selectedReason}
+                  disabled={isSendingOtp || !identifier.trim() || !selectedReason}
                   activeOpacity={0.8}
                 >
                   {isSendingOtp ? (
@@ -349,10 +380,12 @@ export default function DeleteAccountScreen() {
                 </View>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
                   <Text style={styles.otpNotice}>
-                    Code sent to {email}. Valid for 5m.
+                    Code sent to {identifier}. Valid for 5m.
                   </Text>
                   <TouchableOpacity onPress={() => setOtpSent(false)}>
-                    <Text style={{ fontSize: 11, color: THEME.colors.primary, fontWeight: "700" }}>Change Email</Text>
+                    <Text style={{ fontSize: 11, color: THEME.colors.primary, fontWeight: "700" }}>
+                      Change Phone / Email
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>

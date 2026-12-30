@@ -232,7 +232,8 @@ export const deleteAccountThunk = createAsyncThunk(
   "auth/deleteAccount",
   async (
     payload: {
-      email: string;
+      email?: string;
+      phone?: string;
       otp: string;
       reason?: string;
       reasonDetails?: string;
@@ -353,7 +354,6 @@ const authSlice = createSlice({
       state.token = action.payload.token;
       state.user = action.payload.user;
       state.isAuthenticated = true;
-      state.authModalVisible = false;
     });
     builder.addCase(verifyPhoneOtpThunk.rejected, (state, action) => {
       state.isLoading = false;

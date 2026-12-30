@@ -7,7 +7,7 @@ import { Platform } from "react-native";
 export const API_BASE_URL = "https://api.dealdoko.com/api";
 export const SOCKET_URL = "https://api.dealdoko.com";
 
-console.log("[DealDoko] Configured API Base URL:", API_BASE_URL);
+// console.log("[DealDoko] Configured API Base URL:", API_BASE_URL);
 
 // Create Axios Instance
 export const apiClient = axios.create({
@@ -92,8 +92,10 @@ export const authApi = {
   updateProfile: (data: {
     name?: string;
     phone?: string;
+    phoneOtp?: string;
     about?: string;
     city?: string;
+    avatar?: string;
   }) => apiClient.put("/auth/profile", data),
   uploadAvatar: (formData: FormData) =>
     apiClient.post("/auth/avatar", formData, {
@@ -102,11 +104,17 @@ export const authApi = {
   updatePassword: (data: { currentPassword?: string; newPassword: string }) =>
     apiClient.put("/auth/password", data),
 
-  // Account & Data Deletion
-  requestDeleteAccountOtp: (email: string) =>
-    apiClient.post("/auth/delete-account/send-otp", { email }),
+  // Account & Data Deletion (Supports Email or Phone)
+  requestDeleteAccountOtp: (
+    payload: string | { email?: string; phone?: string }
+  ) =>
+    apiClient.post(
+      "/auth/delete-account/send-otp",
+      typeof payload === "string" ? { email: payload } : payload
+    ),
   confirmDeleteAccount: (data: {
-    email: string;
+    email?: string;
+    phone?: string;
     otp: string;
     reason?: string;
     reasonDetails?: string;

@@ -46,40 +46,100 @@ export default function AccountScreen() {
           showsVerticalScrollIndicator={false}
           style={{ flex: 1, backgroundColor: THEME.colors.background }}
           contentContainerStyle={[
-            styles.guestContainer,
+            styles.contentList,
             { paddingBottom: bottomInset + 80 },
           ]}
         >
-          <View style={styles.guestAvatar}>
-            <Ionicons name="person" size={40} color={THEME.colors.textMuted} />
+          {/* Sign-In Card */}
+          <View style={styles.guestSignInCard}>
+            <View style={styles.guestTopRow}>
+              <View style={styles.guestAvatarCircle}>
+                <Ionicons
+                  name="person-outline"
+                  size={26}
+                  color={THEME.colors.primary}
+                />
+              </View>
+              <View style={styles.guestTextWrap}>
+                <Text style={styles.guestTitle}>Sign in to DealDoko</Text>
+                <Text style={styles.guestSubtitle}>
+                  Manage your ads, chat with buyers &amp; sellers, and sync saved deals.
+                </Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.loginBtn}
+              onPress={() => dispatch(setAuthModalVisible(true))}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="call-outline" size={18} color="#FFFFFF" />
+              <Text style={styles.loginBtnText}>
+                Continue with Mobile Number
+              </Text>
+            </TouchableOpacity>
           </View>
-          <Text style={styles.guestTitle}>Welcome to DealDoko</Text>
-          <Text style={styles.guestSubtitle}>
-            Log in to manage your advertisements, review incoming offers, track
-            favorite deals, and view profile settings.
-          </Text>
 
-          <TouchableOpacity
-            style={styles.loginBtn}
-            onPress={() => dispatch(setAuthModalVisible(true))}
-          >
-            <Ionicons name="log-in-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.loginBtnText}>Log In or Sign Up</Text>
-          </TouchableOpacity>
+          {/* Quick Shortcuts */}
+          <View style={styles.guestQuickRow}>
+            <TouchableOpacity
+              style={styles.guestQuickCard}
+              onPress={() => router.push("/favourites" as any)}
+              activeOpacity={0.75}
+            >
+              <View
+                style={[
+                  styles.guestQuickIcon,
+                  { backgroundColor: THEME.colors.dangerLight },
+                ]}
+              >
+                <Ionicons name="heart" size={18} color={THEME.colors.danger} />
+              </View>
+              <Text style={styles.guestQuickTitle}>Saved Deals</Text>
+              <Text style={styles.guestQuickMeta}>
+                {favourites.length}{" "}
+                {favourites.length === 1 ? "item" : "items"}
+              </Text>
+            </TouchableOpacity>
 
-          <View style={[styles.menuCard, { width: "100%", marginTop: 24 }]}>
+            <TouchableOpacity
+              style={styles.guestQuickCard}
+              onPress={() => router.push("/(tabs)/categories" as any)}
+              activeOpacity={0.75}
+            >
+              <View
+                style={[
+                  styles.guestQuickIcon,
+                  { backgroundColor: THEME.colors.primaryLight },
+                ]}
+              >
+                <Ionicons
+                  name="grid-outline"
+                  size={18}
+                  color={THEME.colors.primary}
+                />
+              </View>
+              <Text style={styles.guestQuickTitle}>Categories</Text>
+              <Text style={styles.guestQuickMeta}>Explore all ads</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Help & Legal Section */}
+          <Text style={styles.sectionHeading}>Support &amp; Legal</Text>
+          <View style={styles.menuCard}>
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => router.push("/safety-tips" as any)}
+              activeOpacity={0.7}
             >
               <View style={[styles.menuIconWrap, { backgroundColor: "#F1F5F9" }]}>
                 <Ionicons
                   name="shield-checkmark-outline"
-                  size={20}
+                  size={19}
                   color={THEME.colors.textSecondary}
                 />
               </View>
-              <Text style={styles.menuLabel}>Buyer & Seller Safety Guide</Text>
+              <Text style={styles.menuLabel}>Buyer &amp; Seller Safety Guide</Text>
               <Ionicons
                 name="chevron-forward"
                 size={18}
@@ -90,11 +150,12 @@ export default function AccountScreen() {
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => router.push("/terms" as any)}
+              activeOpacity={0.7}
             >
               <View style={[styles.menuIconWrap, { backgroundColor: "#F1F5F9" }]}>
                 <Ionicons
                   name="document-text-outline"
-                  size={20}
+                  size={19}
                   color={THEME.colors.textSecondary}
                 />
               </View>
@@ -107,13 +168,14 @@ export default function AccountScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.menuItem}
+              style={[styles.menuItem, styles.menuItemLast]}
               onPress={() => router.push("/privacy" as any)}
+              activeOpacity={0.7}
             >
               <View style={[styles.menuIconWrap, { backgroundColor: "#F1F5F9" }]}>
                 <Ionicons
                   name="lock-closed-outline"
-                  size={20}
+                  size={19}
                   color={THEME.colors.textSecondary}
                 />
               </View>
@@ -125,7 +187,8 @@ export default function AccountScreen() {
               />
             </TouchableOpacity>
           </View>
-          <Text style={[styles.versionText, { marginTop: 16 }]}>DealDoko Customer App v1.0.0</Text>
+
+          <Text style={styles.versionText}>DealDoko App v1.0.0</Text>
         </ScrollView>
       </SafeAreaView>
     );
@@ -584,6 +647,9 @@ const styles = StyleSheet.create({
     borderBottomColor: THEME.colors.divider,
     gap: 12,
   },
+  menuItemLast: {
+    borderBottomWidth: 0,
+  },
   menuIconWrap: {
     width: 36,
     height: 36,
@@ -618,47 +684,95 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 8,
   },
-  guestContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
+  guestSignInCard: {
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.lg,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    gap: 16,
+    ...THEME.shadows.sm,
   },
-  guestAvatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: THEME.colors.borderLight,
+  guestTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  guestAvatarCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: THEME.colors.primaryLight,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+  },
+  guestTextWrap: {
+    flex: 1,
   },
   guestTitle: {
-    fontSize: THEME.typography.sizes.xl,
+    fontSize: 17,
     fontWeight: "700",
-    color: THEME.colors.navy,
-    marginBottom: 8,
+    color: THEME.colors.text,
   },
   guestSubtitle: {
-    fontSize: THEME.typography.sizes.sm,
+    fontSize: 13,
     color: THEME.colors.textSecondary,
-    textAlign: "center",
-    lineHeight: 20,
-    marginBottom: 24,
+    lineHeight: 18,
+    marginTop: 3,
   },
   loginBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: THEME.colors.primary,
-    paddingHorizontal: 28,
-    paddingVertical: 12,
-    borderRadius: THEME.radii.md,
+    height: 48,
+    borderRadius: 12,
     gap: 8,
-    ...THEME.shadows.sm,
   },
   loginBtnText: {
     color: "#FFFFFF",
-    fontSize: THEME.typography.sizes.base,
-    fontWeight: "600",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  guestQuickRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  guestQuickCard: {
+    flex: 1,
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.lg,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.sm,
+  },
+  guestQuickIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  guestQuickTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: THEME.colors.text,
+  },
+  guestQuickMeta: {
+    fontSize: 12,
+    color: THEME.colors.textMuted,
+    marginTop: 2,
+  },
+  sectionHeading: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: THEME.colors.textMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    marginTop: 4,
+    marginBottom: -4,
+    paddingHorizontal: 4,
   },
 });

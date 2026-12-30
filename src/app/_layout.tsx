@@ -14,6 +14,7 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { checkAuthSession } from "../store/slices/authSlice";
 import { loadFavourites } from "../store/slices/favouritesSlice";
 import { loadSavedCity } from "../store/slices/locationSlice";
+import { fetchNotifications } from "../store/slices/notificationsSlice";
 
 function AppContent() {
   const dispatch = useAppDispatch();
@@ -31,13 +32,15 @@ function AppContent() {
 
   useEffect(() => {
     if (isAuthenticated) {
+      dispatch(loadFavourites());
+      dispatch(fetchNotifications());
       initSocket().catch((err) => {
         console.warn("Socket initialization non-fatal:", err);
       });
     } else {
       disconnectSocket();
     }
-  }, [isAuthenticated]);
+  }, [dispatch, isAuthenticated]);
 
   return (
     <View style={styles.rootContainer}>
@@ -57,6 +60,7 @@ function AppContent() {
           options={{ headerShown: false, animation: "fade" }}
         />
         <Stack.Screen name="listing/[slug]" options={{ headerShown: false }} />
+        <Stack.Screen name="category/[slug]" options={{ headerShown: false }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ headerShown: false }} />
         <Stack.Screen name="my-ads" options={{ headerShown: false }} />
